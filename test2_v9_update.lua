@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11"
+local CAPRI_VERSION="11.1"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16218,7 +16218,7 @@ hit:FireServer(list[1][2],list)
 return
 end
 -- gift farming stays silent: never click the screen
-if event.smash then tool:Activate()return end
+if event.smash or fast or faster then tool:Activate()return end
 m1(tool)
 end
 local function tally(seen)
@@ -16232,8 +16232,12 @@ end
 -- seconds between attacks: Slightly+ 0.1, Slightly 0.12, normal 0.16
 local function attackGap()return faster and 0.1 or fast and 0.12 or 0.16 end
 -- waits until the next attack is due, so frame rounding does not add up
+local COMBO_CD=0.25 -- short rest after every 4th hit in the fast modes (seconds)
+local swings=0
 local function pace(due)
-due=math.max(due+attackGap(),os.clock())
+swings+=1
+local gap=(fast or faster)and swings%4==0 and COMBO_CD or attackGap()
+due=math.max(due+gap,os.clock())
 task.wait(due-os.clock())
 return due
 end
@@ -16264,7 +16268,7 @@ if not tool then return"No "..weapon.." found in your backpack"end
 local list=gather(m,anchor)
 for _,e in ipairs(list)do seen[e[1]]=e[1]:FindFirstChildOfClass("Humanoid")end
 strike(tool,list)
-if event.smash then tool:Activate()end
+if event.smash and not(fast or faster)then tool:Activate()end
 tally(seen)
 if os.clock()-checked>4 then
 if h.Health>=health then return"Hits are not landing. Try a lower farm height"end
