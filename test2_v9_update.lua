@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.7"
+local CAPRI_VERSION="11.9"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -15761,22 +15761,36 @@ local comm=rem and rem:FindFirstChild("CommF_")
 if not comm then return false,"Gacha remote not found" end
 return pcall(comm.InvokeServer,comm,...)
 end
+-- In the First Sea Zioles is in Middle Town; an old copy of him can still show up in the Jungle
+local function middleTown()
+local map=tostring(workspace:GetAttribute("MAP")):match("Sea%s*(%d)")
+if not(map=="1"or game.PlaceId==2753915549 or game.PlaceId==85211729168715)then return end
+local origin=workspace:FindFirstChild("_WorldOrigin")
+local places=origin and origin:FindFirstChild("Locations")
+local town=places and places:FindFirstChild("Middle Town")
+if town then return town.Position end
+return Vector3.new(-690,15,1582)
+end
 local function findZioles()
 local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+local town=middleTown()
+local from=town or(root and root.Position)
+-- the live NPC folder first; the stored copy in ReplicatedStorage may hold an old position
+for _,holder in ipairs({workspace,RS})do
+local folder=holder:FindFirstChild("NPCs")
 local best,dist
-for _,folder in pairs({workspace:FindFirstChild("NPCs"),RS:FindFirstChild("NPCs")})do
-for _,m in ipairs(folder:GetChildren())do
+for _,m in ipairs(folder and folder:GetChildren()or{})do
 local n=m.Name:lower()
-if n:find("zioles")or n:find("fruit gacha")or n:find("dealer cousin")then
+if n:find("zioles",1,true)or n:find("fruit gacha",1,true)or n:find("dealer cousin",1,true)then
 local ok,cf=pcall(function()return m:GetPivot()end)
 if ok then
-local d=root and(cf.Position-root.Position).Magnitude or 0
-if not dist or d<dist then best,dist=m,d end
+local d=from and(cf.Position-from).Magnitude or 0
+if(not town or d<=600)and(not dist or d<dist)then best,dist=m,d end
 end
 end
 end
+if best then return best end
 end
-return best
 end
 local function travel(goal,alive)
 local char=player.Character
@@ -15894,6 +15908,13 @@ return string.format("Ends %s (%d:%02d:%02d left)",os.date("%I:%M %p",e),left//3
 end
 local function roll(key,alive)
 local npc=findZioles()
+local town=not npc and middleTown()
+if town then
+-- he only loads once you are close, so go to Middle Town and look again
+if not travel(CFrame.new(town+Vector3.new(0,20,0)),alive)then return false,"Could not reach Middle Town" end
+task.wait(2)
+npc=findZioles()
+end
 if not npc then return false,"Zioles not found on this sea" end
 if not travel(npc:GetPivot()*CFrame.new(0,0,-5),alive)then return false,"Could not reach Zioles" end
 local before=fruits()
@@ -15962,6 +15983,100 @@ end
 ST:CreateSection("Fruit Gacha")
 auto("normal","Auto Gacha",7200)
 auto("festive","Auto Festive Gacha",3600)
+do
+local store,eat,space=false,false,1
+local wanted,refused={},{} -- refused: fruits with no space left, ignored silently
+local eatToggle
+local function say(title,msg)Rayfield:Notify({Title=title,Content=msg,Duration=6})end
+local function short(t)return(t.Name:gsub(" Fruit$",""))end
+local function code(t)return t:GetAttribute("OriginalName")or(short(t).."-"..short(t))end
+local function carried()
+local found={}
+for _,c in ipairs({player:FindFirstChildOfClass("Backpack"),player.Character})do
+for _,t in ipairs(c and c:GetChildren()or{})do
+if t:IsA("Tool")and t.Name:find(" Fruit$")then found[#found+1]=t end
+end
+end
+return found
+end
+local function stored()
+local ok,list=invoke("getInventory")
+if not ok or type(list)~="table"then return end
+local count={}
+for _,item in pairs(list)do
+if type(item)=="table"and item.Type=="Blox Fruit"then
+count[item.Name]=(count[item.Name]or 0)+(tonumber(item.Count)or 1)
+end
+end
+return count
+end
+local function current()
+local data=player:FindFirstChild("Data")
+local v=data and data:FindFirstChild("DevilFruit")
+return v and v.Value
+end
+local function eatFruit(t)
+local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+local remote=t:FindFirstChild("EatRemote")
+if not(hum and remote)then return false end
+pause("eat",true)
+hum:EquipTool(t)
+task.wait(0.5)
+local ok=pcall(function()remote:InvokeServer()end)
+task.wait(2)
+pause("eat",false)
+return ok and(t.Parent==nil or current()==code(t))
+end
+local function handle()
+local count
+for _,t in ipairs(carried())do
+if not(RUN.on and(store or eat))or busy then return end
+local name,id=short(t),code(t)
+if eat and wanted[name]and current()~=id then
+-- eating replaces your fruit, so it happens once and then turns itself off
+local done=eatFruit(t)
+eatToggle:Set(false)
+say("Auto Eat",done and("Ate "..name..". Auto Eat is now off")or("Could not eat "..name..". Auto Eat is now off"))
+return
+elseif store and not refused[id]then
+count=count or stored()
+if not count then return end
+if(count[id]or 0)>=space then
+refused[id]=true
+say("Auto Store",name.." has no storage space left. It stays in your backpack")
+else
+local ok,res=invoke("StoreFruit",id,t)
+task.wait(0.5)
+if ok and(res==true or t.Parent==nil)then
+count[id]=(count[id]or 0)+1
+say("Auto Store","Stored "..name)
+else
+refused[id]=true
+say("Auto Store","Could not store "..name..". It will be left alone")
+end
+end
+end
+end
+end
+ST:CreateToggle({Name="Auto Store Fruit",CurrentValue=false,Callback=function(v)store=v table.clear(refused)end})
+ST:CreateSlider({Name="Storage space per fruit",Range={1,10},Increment=1,CurrentValue=1,Callback=function(v)space=v table.clear(refused)end})
+local options={}
+for n in("Rocket,Spin,Blade,Spring,Bomb,Smoke,Spike,Flame,Ice,Sand,Dark,Eagle,Diamond,Light,Rubber,Ghost,Magma,Quake,Buddha,Love,Creation,Spider,Sound,Phoenix,Portal,Lightning,Pain,Blizzard,Gravity,Mammoth,T-Rex,Dough,Shadow,Venom,Control,Gas,Spirit,Tiger,Yeti,Kitsune,Dragon"):gmatch("[^,]+")do
+options[#options+1]={Value=n,Text=n}
+end
+ST:CreateMultiSearch({Name="Fruits to eat",Placeholder="Search: light, dough",Options=options,Callback=function(n,v)wanted[n]=v or nil end})
+eatToggle=ST:CreateToggle({Name="Auto Eat selected fruit",CurrentValue=false,Callback=function(v)eat=v end})
+task.spawn(function()
+while RUN.on do
+-- never while a gacha roll is counting the new fruit
+if(store or eat)and not busy then
+local ok,err=pcall(handle)
+if not ok then pause("eat",false)warn("[Capri] fruit: "..tostring(err))end
+end
+task.wait(2)
+end
+end)
+end
 ST:CreateSection("Cooldowns")
 local a=ST:CreateParagraph({Title="Normal Gacha (2h)",Content=describe("normal")})
 local b=ST:CreateParagraph({Title="Festive Gacha (1h)",Content=describe("festive")})
