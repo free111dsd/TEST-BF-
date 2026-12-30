@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.5"
+local CAPRI_VERSION="11.6"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16241,12 +16241,29 @@ due=math.max(due+gap,os.clock())
 task.wait(due-os.clock())
 return due
 end
--- real M1 click for gift boxes; it holds 0.1 s, so it runs beside the attack loop
-local clicking=false
+-- real M1 for gift boxes, sent as a tap on its own finger so the cursor never moves
+local TAP_ID=7
+local tapping=false
 local function realClick(tool)
-if clicking then return end
-clicking=true
-task.spawn(function()pcall(m1,tool)clicking=false end)
+if tapping then return end
+tapping=true
+task.spawn(function()
+pcall(function()
+tool:Activate()
+local cam=workspace.CurrentCamera
+if not(VIM and cam)then return end
+for _,p in ipairs(CLICK_SPOTS)do
+local x,y=cam.ViewportSize.X*p[1],cam.ViewportSize.Y*p[2]
+if not onNpc(cam,x,y)and not besideNpc(cam,x,y)then
+VIM:SendTouchEvent(TAP_ID,0,x,y)
+task.wait(0.05)
+VIM:SendTouchEvent(TAP_ID,2,x,y)
+return
+end
+end
+end)
+tapping=false
+end)
 end
 local function fight(m,isQuest)
 local h=m:FindFirstChildOfClass("Humanoid")
