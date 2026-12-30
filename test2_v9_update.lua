@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="9.8"
+local CAPRI_VERSION="9.7"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -138,8 +138,9 @@ text("TextLabel",{Position=UDim2.fromOffset(14,0),Size=UDim2.fromOffset(90,44),T
 local bar=mk("ScrollingFrame",{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(100,7),Size=UDim2.new(1,-144,0,30),
 ScrollBarThickness=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.X,ScrollingDirection=Enum.ScrollingDirection.X},top)
 list(bar,4,Enum.FillDirection.Horizontal)
+local toggleWindow
 local close=text("TextButton",{Position=UDim2.new(1,-38,0,7),Size=UDim2.fromOffset(30,30),Text="X"},top,"text",14)
-close.MouseButton1Click:Connect(function()gui.Enabled=false R:Notify({Title="Capri",Content="Tap the CAPRI button or press K to bring it back."})end)
+close.MouseButton1Click:Connect(function()toggleWindow(false)R:Notify({Title="Capri",Content="Tap the menu button or press K to bring it back."})end)
 local hero=box("Frame",{Position=UDim2.fromOffset(10,48),Size=UDim2.new(1,-20,0,58)},main,"hero")
 local title=mk("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-120,0,24),TextColor3=Color3.new(1,1,1),TextXAlignment=Enum.TextXAlignment.Left,Text=""},hero)
 local sub=text("TextLabel",{Position=UDim2.fromOffset(14,33),Size=UDim2.new(1,-28,0,16),Text="",TextXAlignment=Enum.TextXAlignment.Left},hero,"alt",12)
@@ -166,14 +167,76 @@ if sliding and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputT
 end)
 conns[#conns+1]=UIS.InputEnded:Connect(function(i)if isPress(i)then drag,sliding=false,nil end end)
 conns[#conns+1]=UIS.InputBegan:Connect(function(i,gp)
-if not gp and i.KeyCode==Enum.KeyCode.K then gui.Enabled=not gui.Enabled end
+if not gp and i.KeyCode==Enum.KeyCode.K then toggleWindow()end
 end)
 do
 local tg=mk("ScreenGui",{Name="CapriToggle",ResetOnSpawn=false,DisplayOrder=60},o.Parent)
 R.toggleGui=tg
-local b=mk("TextButton",{Position=UDim2.new(0,10,0.5,-20),Size=UDim2.fromOffset(78,40),Text="CAPRI",AutoButtonColor=true,
-BackgroundColor3=Color3.fromRGB(235,40,115),TextColor3=Color3.new(1,1,1),Font=Enum.Font.GothamBold,TextSize=14},tg)
-mk("UICorner",{CornerRadius=UDim.new(0,12)},b)
+local b=mk("TextButton",{Position=UDim2.new(0,10,0.5,-24),Size=UDim2.fromOffset(48,48),Text="",AutoButtonColor=false,
+BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0},tg)
+mk("UICorner",{CornerRadius=UDim.new(0,16)},b)
+mk("UIGradient",{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(36,40,58),Color3.fromRGB(14,16,26))},b)
+local ring=mk("UIStroke",{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=Color3.new(1,1,1),Thickness=2},b)
+mk("UIGradient",{Rotation=45,Color=ColorSequence.new(Color3.fromRGB(80,230,255),Color3.fromRGB(140,110,255))},ring)
+local press=mk("UIScale",{},b)
+-- three menu lines that fold into an X while the window is open
+local bars={}
+for n=1,3 do
+bars[n]=mk("Frame",{AnchorPoint=Vector2.new(0.5,0.5),Size=UDim2.fromOffset(22,3),BorderSizePixel=0,BackgroundColor3=Color3.fromRGB(225,245,255)},b)
+mk("UICorner",{CornerRadius=UDim.new(1,0)},bars[n])
+end
+local TweenService=game:GetService("TweenService")
+local function ease(obj,time,goal,style,dir)
+local t=TweenService:Create(obj,TweenInfo.new(time,style or Enum.EasingStyle.Quint,dir or Enum.EasingDirection.Out),goal)
+t:Play()
+return t
+end
+local function icon(open,time)
+local mid=UDim2.fromScale(0.5,0.5)
+ease(bars[1],time,{Position=open and mid or UDim2.new(0.5,0,0.5,-7),Rotation=open and 45 or 0})
+ease(bars[2],time,{Position=mid,BackgroundTransparency=open and 1 or 0})
+ease(bars[3],time,{Position=open and mid or UDim2.new(0.5,0,0.5,7),Rotation=open and-45 or 0})
+end
+icon(true,0)
+b.MouseEnter:Connect(function()ease(press,0.2,{Scale=1.1})end)
+b.MouseLeave:Connect(function()ease(press,0.2,{Scale=1})end)
+local want,running,home,full,step=true,{},nil,nil,0
+toggleWindow=function(open)
+if #running==0 then want=gui.Enabled end
+if open==nil then open=not want end
+if open==want then return end
+want=open
+step+=1
+local mine=step
+local moving=#running>0
+for _,t in ipairs(running)do t:Cancel()end
+running={}
+if not moving then
+home=main.Position
+rescale()
+full=scale.Scale
+end
+local c=b.AbsolutePosition+b.AbsoluteSize/2
+local corner=UDim2.fromOffset(c.X,c.Y)
+if open and not moving then main.Position,scale.Scale=corner,0.02 end
+if open then gui.Enabled=true end
+icon(open,0.3)
+local time=open and 0.38 or 0.26
+local style=open and Enum.EasingStyle.Back or Enum.EasingStyle.Quint
+local dir=open and Enum.EasingDirection.Out or Enum.EasingDirection.In
+running={
+ease(main,time,{Position=open and home or corner},Enum.EasingStyle.Quint,dir),
+ease(scale,time,{Scale=open and full or 0.02},style,dir),
+}
+task.delay(time,function()
+if mine~=step then return end
+running={}
+if not open then
+gui.Enabled=false
+main.Position,scale.Scale=home,full
+end
+end)
+end
 local held,at,origin,moved
 b.InputBegan:Connect(function(i)if isPress(i)then held,at,origin,moved=i,i.Position,b.Position,false end end)
 conns[#conns+1]=UIS.InputChanged:Connect(function(i)
@@ -184,7 +247,7 @@ if moved then b.Position=origin+UDim2.fromOffset(d.X,d.Y)end
 end
 end)
 conns[#conns+1]=UIS.InputEnded:Connect(function(i)if isPress(i)then held=nil end end)
-b.Activated:Connect(function()if not moved then gui.Enabled=not gui.Enabled end moved=false end)
+b.Activated:Connect(function()if not moved then toggleWindow()end moved=false end)
 end
 do
 local function deco(cls,props,par,key,prop)
@@ -285,33 +348,6 @@ label(b,p.Name,30)
 text("TextLabel",{Position=UDim2.new(1,-24,0,0),Size=UDim2.fromOffset(18,32),Text=">"},b,"accent")
 b.MouseButton1Click:Connect(function()task.spawn(p.Callback)end)
 end
-function T:CreateDropdown(p)
-local b=row(32,"TextButton")
-b.Text=""
-local head=label(b,p.Name,30)
-local arrow=text("TextLabel",{Position=UDim2.new(1,-24,0,0),Size=UDim2.fromOffset(18,32),Text="v"},b,"accent")
-local holder=row(180,"ScrollingFrame")
-holder.Visible,holder.ScrollBarThickness=false,4
-holder.CanvasSize,holder.AutomaticCanvasSize=UDim2.new(),Enum.AutomaticSize.Y
-list(holder,2)
-local picked,count={},0
-for _,o in ipairs(p.Options)do
-local item=text("TextButton",{Size=UDim2.new(1,-6,0,26),TextXAlignment=Enum.TextXAlignment.Left},holder,"text",12)
-local function show()item.Text=(picked[o.Value]and" [x] "or" [ ] ")..o.Text end
-show()
-item.MouseButton1Click:Connect(function()
-picked[o.Value]=not picked[o.Value]or nil
-count+=picked[o.Value]and 1 or-1
-head.Text=p.Name..(count>0 and(" ("..count..")")or"")
-show()
-p.Callback(o.Value,picked[o.Value]==true)
-end)
-end
-b.MouseButton1Click:Connect(function()
-holder.Visible=not holder.Visible
-arrow.Text=holder.Visible and"^"or"v"
-end)
-end
 function T:CreateToggle(p)
 local f=row(32)
 label(f,p.Name,54)
@@ -357,6 +393,69 @@ sliding=function(x)E:Set(lo+(hi-lo)*math.clamp((x-track.AbsolutePosition.X)/math
 sliding(i.Position.X)
 end)
 return E
+end
+function T:CreateMultiSearch(p)
+local b=row(32,"TextButton")
+b.Text=""
+local head=label(b,p.Name,30)
+local arrow=text("TextLabel",{Position=UDim2.new(1,-24,0,0),Size=UDim2.fromOffset(18,32),Text="v"},b,"accent")
+local search=row(32,"TextBox")
+search.Text,search.PlaceholderText,search.ClearTextOnFocus="","Search: bandit, pirate, 700",false
+paint(function(t)search.TextColor3,search.Font,search.TextSize=t.text,Enum.Font.GothamMedium,13 end)
+local bulk=row(32)
+local holder=row(180,"ScrollingFrame")
+holder.ScrollBarThickness=4
+holder.CanvasSize,holder.AutomaticCanvasSize=UDim2.new(),Enum.AutomaticSize.Y
+list(holder,2)
+search.Visible,bulk.Visible,holder.Visible=false,false,false
+local picked,count,items={},0,{}
+local function set(it,v)
+if(picked[it.value]==true)==v then return end
+picked[it.value]=v or nil
+count+=v and 1 or-1
+head.Text=p.Name..(count>0 and(" ("..count..")")or"")
+it.show()
+p.Callback(it.value,v)
+end
+for _,o in ipairs(p.Options)do
+local button=text("TextButton",{Size=UDim2.new(1,-6,0,26),TextXAlignment=Enum.TextXAlignment.Left},holder,"text",12)
+local it={value=o.Value,key=o.Text:lower(),button=button}
+function it.show()button.Text=(picked[o.Value]and" [x] "or" [ ] ")..o.Text end
+it.show()
+button.MouseButton1Click:Connect(function()set(it,not picked[it.value])end)
+items[#items+1]=it
+end
+-- commas separate search words; an enemy is shown if it matches any of them
+local function filter()
+local words={}
+for w in search.Text:lower():gmatch("[^,]+")do
+w=w:match("^%s*(.-)%s*$")
+if w~=""then words[#words+1]=w end
+end
+for _,it in ipairs(items)do
+local hit=#words==0
+for _,w in ipairs(words)do
+if it.key:find(w,1,true)then hit=true break end
+end
+it.button.Visible=hit
+end
+end
+search:GetPropertyChangedSignal("Text"):Connect(filter)
+local function action(x,name,fn)
+local btn=text("TextButton",{Position=UDim2.fromScale(x,0),Size=UDim2.fromScale(0.5,1),Text=name},bulk,"accent",12)
+btn.MouseButton1Click:Connect(fn)
+end
+action(0,"Select shown",function()
+for _,it in ipairs(items)do if it.button.Visible then set(it,true)end end
+end)
+action(0.5,"Clear all",function()
+for _,it in ipairs(items)do set(it,false)end
+end)
+b.MouseButton1Click:Connect(function()
+local open=not holder.Visible
+search.Visible,bulk.Visible,holder.Visible=open,open,open
+arrow.Text=open and"^"or"v"
+end)
 end
 function T:CreateDropdown(p)
 local b=row(32,"TextButton")
@@ -15811,44 +15910,32 @@ end
 end
 end
 end
-local function equip(kind)
+local mode={}
+local weapon,silent,fast="Melee",true,false
+local function farming()return RUN.on and(mode.level or mode.picked or mode.near)and not env.CapriPauseFarm end
+local function equip()
 local char=player.Character
 local hum=char and char:FindFirstChildOfClass("Humanoid")
 if not hum then return end
 local held=char:FindFirstChildOfClass("Tool")
-if held and held.ToolTip==kind then return held end
+if held and held.ToolTip==weapon then return held end
 for _,t in ipairs(player.Backpack:GetChildren())do
-if t:IsA("Tool")and t.ToolTip==kind then hum:EquipTool(t)return t end
+if t:IsA("Tool")and t.ToolTip==weapon then hum:EquipTool(t)return t end
 end
-return held
 end
-local mode,levelOf={},{}
-local height,back,fast,sword=12,4,false,false
-local function spot(m)
-local c=m:GetPivot().Position
-local look=m:GetPivot().LookVector
-local flat=Vector3.new(look.X,0,look.Z)
-flat=flat.Magnitude>0.1 and flat.Unit or Vector3.new(0,0,-1)
-local pos=c-flat*back+Vector3.new(0,height,0)
-if back<1 then return CFrame.new(pos)end
-return CFrame.lookAt(pos,Vector3.new(c.X,pos.Y,c.Z))
+-- Silent M1: tell the game's combat remotes about the hit, with no mouse click
+local function silentHit(m)
+local mods=RS:FindFirstChild("Modules")
+local net=mods and mods:FindFirstChild("Net")
+local swing=net and net:FindFirstChild("RE/RegisterAttack")
+local hit=net and net:FindFirstChild("RE/RegisterHit")
+local part=m:FindFirstChild("Head")or m:FindFirstChild("HumanoidRootPart")
+if not(swing and hit and part)then return false end
+swing:FireServer(fast and 0 or 0.1)
+hit:FireServer(part,{{m,part}})
+return true
 end
-local function farming()return RUN.on and(mode.level or mode.picked or mode.near)and not env.CapriPauseFarm end
-local function fight(m)
-local h=m:FindFirstChildOfClass("Humanoid")
-travel(spot(m),farming)
-local r0=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-if not r0 or(r0.Position-m:GetPivot().Position).Magnitude>100 then return end
-local started=os.clock()
-while h and h.Health>0 and m.Parent and farming()and os.clock()-started<60 do
-local char=player.Character
-local root=char and char:FindFirstChild("HumanoidRootPart")
-local me=char and char:FindFirstChildOfClass("Humanoid")
-if not(root and me and me.Health>0)then break end
-root.CFrame=spot(m)
-root.AssemblyLinearVelocity=Vector3.zero
-local tool=equip(sword and"Sword"or"Melee")
-if tool then
+local function clickHit(tool)
 tool:Activate()
 pcall(function()
 local vu=game:GetService("VirtualUser")
@@ -15856,31 +15943,48 @@ vu:CaptureController()
 vu:ClickButton1(Vector2.new(0,0))
 end)
 end
-task.wait(fast and 0.11 or 0.15)
+local function fight(m)
+local h=m:FindFirstChildOfClass("Humanoid")
+travel(m:GetPivot()*CFrame.new(0,8,0),farming)
+local start=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not(start and h and farming())then return end
+-- a copy parked in ReplicatedStorage cannot be hit; wait for the real one to spawn
+if m:IsDescendantOf(RS)or(start.Position-m:GetPivot().Position).Magnitude>40 then return end
+local started=os.clock()
+local checked,health=started,h.Health
+while h.Health>0 and m.Parent and farming()and os.clock()-started<60 do
+local char=player.Character
+local root=char and char:FindFirstChild("HumanoidRootPart")
+local me=char and char:FindFirstChildOfClass("Humanoid")
+if not(root and me and me.Health>0)then break end
+root.CFrame=m:GetPivot()*CFrame.new(0,8,0)
+root.AssemblyLinearVelocity=Vector3.zero
+local tool=equip()
+if not tool then return"No "..weapon.." found in your backpack"end
+if silent then
+if not silentHit(m)then return"Silent M1 is not available here. Turn it off to use clicks"end
+else
+clickHit(tool)
+end
+if os.clock()-checked>4 then
+if silent and h.Health>=health then return"Silent M1 is doing no damage. Turn it off to use clicks"end
+checked,health=os.clock(),h.Health
+end
+task.wait(fast and 0.12 or 0.16)
 end
 end
 local function step()
 local want
 if mode.level then
 local q=bestQuest()
-local target=q and q.enemy
-if not target then
-local data=player:FindFirstChild("Data")
-local lv=data and data:FindFirstChild("Level")
-if not lv then return"Could not read your level"end
-local top=0
-for n,need in pairs(levelOf)do
-if need<=lv.Value and need>top then top,target=need,n end
-end
-end
-if not target then return"No enemy found for your level on this sea"end
-if q and not questActive(q.enemy)then
+if not q then return"No quest found for your level on this sea"end
+if not questActive(q.enemy)then
 local cf=giver(q.req)
-if cf then travel(cf,farming)end
+if cf and not travel(cf,farming)then return end
 invoke("StartQuest",q.name,q.index)
 task.wait(1)
 end
-want=function(n)return n==target end
+want=function(n)return n==q.enemy end
 elseif mode.picked then
 if not next(chosen)then return"Turn on at least one enemy"end
 want=function(n)return chosen[n]==true end
@@ -15890,7 +15994,7 @@ end
 local m=findEnemy(want)
 if not m then return"Waiting for enemies to spawn"end
 if m:IsA("BasePart")then travel(m.CFrame*CFrame.new(0,25,0),farming)task.wait(1)return end
-fight(m)
+return fight(m)
 end
 local FT=T.Farm
 FT:CreateSection("Auto Farm")
@@ -15898,22 +16002,20 @@ FT:CreateParagraph({Title="Current sea",Content=sea and("Sea "..sea)or"Not detec
 FT:CreateToggle({Name="Auto Farm Nearest",CurrentValue=false,Callback=function(v)mode.near=v end})
 FT:CreateToggle({Name="Auto Level",CurrentValue=false,Callback=function(v)mode.level=v end})
 FT:CreateToggle({Name="Farm Selected Enemies",CurrentValue=false,Callback=function(v)mode.picked=v end})
+FT:CreateSection("Enemies"..(sea and(" (Sea "..sea..")")or""))
 local LEVELS={
 "5,14,20,35,45,60,75,90,105,120,150,175,190,210,250,275,300,325,375,400,450,475,525,550,625,650",
 "700,725,775,800,875,900,950,975,1000,1050,1100,1125,1175,1200,1250,1275,1300,1325,1350,1375,1425,1450",
 "1500,1525,1575,1600,1625,1650,1700,1725,1775,1800,1825,1850,1900,1925,1975,2000,2025,2050,2075,2100,2125,2150,2200,2225,2250,2275,2300,2325,2350,2375,2400,2425,2450,2475,2500,2525"}
-local options={}
-for lv in(LEVELS[sea]or""):gmatch("%d+")do
-local n=names[#options+1]
-levelOf[n]=tonumber(lv)
-options[#options+1]={Value=n,Text="Lv. "..lv.."  "..n}
+local levels,options=(LEVELS[sea]or""):gmatch("%d+"),{}
+for _,n in ipairs(names)do
+options[#options+1]={Value=n,Text="Lv. "..(levels()or"?").."  "..n}
 end
-FT:CreateDropdown({Name="Enemy list",Options=options,Callback=function(n,v)chosen[n]=v or nil end})
-FT:CreateToggle({Name="Use sword (off = melee)",CurrentValue=false,Callback=function(v)sword=v end})
-FT:CreateToggle({Name="Slightly faster M1",CurrentValue=false,Callback=function(v)fast=v end})
-T.Player:CreateSection("Farm position")
-T.Player:CreateSlider({Name="Height above enemy",Range={0,30},Increment=1,CurrentValue=12,Callback=function(v)height=v end})
-T.Player:CreateSlider({Name="Distance behind enemy",Range={0,30},Increment=1,CurrentValue=4,Callback=function(v)back=v end})
+FT:CreateMultiSearch({Name="Enemy list",Options=options,Callback=function(n,v)chosen[n]=v or nil end})
+FT:CreateSection("Attack")
+FT:CreateDropdown({Name="Weapon",Options={"Melee","Sword"},CurrentOption={"Melee"},Callback=function(v)weapon=v[1]end})
+FT:CreateToggle({Name="Silent M1 (no clicking)",CurrentValue=true,Callback=function(v)silent=v end})
+FT:CreateToggle({Name="Slightly faster attack",CurrentValue=false,Callback=function(v)fast=v end})
 task.spawn(function()
 local last
 while RUN.on do
