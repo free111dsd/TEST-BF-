@@ -15658,10 +15658,13 @@ if not root then return false end
 local d=(goal.Position-root.Position).Magnitude
 if d<8 then return true end
 local tw=TS:Create(root,TweenInfo.new(d/speed,Enum.EasingStyle.Linear),{CFrame=goal})
-local parts={}
-local noclip=RunService.Stepped:Connect(function()
+local parts,body={},{}
 for _,p in ipairs(char:GetDescendants())do
-if p:IsA("BasePart")and p.CanCollide then parts[p]=true p.CanCollide=false end
+if p:IsA("BasePart")then body[#body+1]=p end
+end
+local noclip=RunService.Stepped:Connect(function()
+for _,p in ipairs(body)do
+if p.CanCollide then parts[p]=true p.CanCollide=false end
 end
 root.AssemblyLinearVelocity=Vector3.zero
 end)
@@ -15871,31 +15874,60 @@ end
 if best then return best end
 end
 end
-local function questActive(enemy)
+local quest={kills=0,need=0}
+local function questBox()
 local pg=player:FindFirstChildOfClass("PlayerGui")
 local main=pg and pg:FindFirstChild("Main")
-local q=main and main:FindFirstChild("Quest")
-if not(q and q.Visible)then return false end
-for _,o in ipairs(q:GetDescendants())do
+return main and main:FindFirstChild("Quest")
+end
+local function questNames(box,enemy)
+for _,o in ipairs(box:GetDescendants())do
 if o:IsA("TextLabel")and o.Text:find(enemy,1,true)then return true end
 end
 return false
 end
+local function questActive(q)
+local key=q.name..":"..q.index
+local box=questBox()
+if quest.key==key then
+if box and quest.seen then return box.Visible end
+return quest.kills<quest.need -- quest window unreadable: count kills instead
+end
+if box and box.Visible and questNames(box,q.enemy)then
+quest={key=key,enemy=q.enemy,kills=0,need=q.count,seen=true}
+return true
+end
+return false
+end
+local function takeQuest(q)
+local box=questBox()
+if box and box.Visible then invoke("AbandonQuest")task.wait(0.3)end
+invoke("StartQuest",q.name,q.index)
+local untilTime=os.clock()+2
+repeat
+task.wait(0.2)
+box=questBox()
+until(box and box.Visible)or os.clock()>untilTime
+quest={key=q.name..":"..q.index,enemy=q.enemy,kills=0,need=q.count,seen=box~=nil and box.Visible}
+end
+local bestCache,bestLevel
 local function bestQuest()
 local data=player:FindFirstChild("Data")
 local level=data and data:FindFirstChild("Level")
 local ok,quests=pcall(function()return require(RS:FindFirstChild("Quests"))end)
 if not level or not ok then return end
+if bestCache and bestLevel==level.Value then return bestCache end
 local best
 for qname,list in pairs(quests)do
 for i,q in pairs(list)do
 for enemy,count in pairs(q.Task or{})do
 if here[enemy]and count>1 and q.LevelReq<=level.Value and(not best or q.LevelReq>best.req)then
-best={name=qname,index=i,req=q.LevelReq,enemy=enemy}
+best={name=qname,index=i,req=q.LevelReq,enemy=enemy,count=count}
 end
 end
 end
 end
+bestCache,bestLevel=best,level.Value
 return best
 end
 local function giver(req)
@@ -15911,7 +15943,9 @@ end
 end
 end
 local mode={}
-local weapon,silent,fast="Melee",true,false
+local weapon,fast="Melee",false
+local height,bring,bringRange,bringCount=15,false,60,3
+local counted=setmetatable({},{__mode="k"})
 local function farming()return RUN.on and(mode.level or mode.picked or mode.near)and not env.CapriPauseFarm end
 local function equip()
 local char=player.Character
@@ -15923,19 +15957,45 @@ for _,t in ipairs(player.Backpack:GetChildren())do
 if t:IsA("Tool")and t.ToolTip==weapon then hum:EquipTool(t)return t end
 end
 end
--- Silent M1: tell the game's combat remotes about the hit, with no mouse click
-local function silentHit(m)
+-- move an enemy to the gather point, if this client is allowed to move it
+local function pull(root,anchor)
+if isnetworkowner and not isnetworkowner(root)then return false end
+root.CFrame=anchor
+root.AssemblyLinearVelocity=Vector3.zero
+root.CanCollide=false
+return true
+end
+-- the target first, then up to bringCount enemies of the same kind
+local function gather(m,anchor)
+local list={{m,m:FindFirstChild("Head")or m:FindFirstChild("HumanoidRootPart")}}
+local folder=workspace:FindFirstChild("Enemies")
+if not(bring and folder)then return list end
+local main=m:FindFirstChild("HumanoidRootPart")
+if main then pull(main,anchor)end
+local kind=clean(m.Name)
+for _,o in ipairs(folder:GetChildren())do
+if #list>bringCount then break end
+if o~=m and clean(o.Name)==kind then
+local h=o:FindFirstChildOfClass("Humanoid")
+local root=o:FindFirstChild("HumanoidRootPart")
+if h and root and h.Health>0 and(root.Position-anchor.Position).Magnitude<=bringRange and pull(root,anchor)then
+list[#list+1]={o,o:FindFirstChild("Head")or root}
+end
+end
+end
+return list
+end
+-- hits go straight to the game's combat remotes; clicking is only used if those are missing
+local function strike(tool,list)
 local mods=RS:FindFirstChild("Modules")
 local net=mods and mods:FindFirstChild("Net")
 local swing=net and net:FindFirstChild("RE/RegisterAttack")
 local hit=net and net:FindFirstChild("RE/RegisterHit")
-local part=m:FindFirstChild("Head")or m:FindFirstChild("HumanoidRootPart")
-if not(swing and hit and part)then return false end
+if swing and hit and list[1][2]then
 swing:FireServer(fast and 0 or 0.1)
-hit:FireServer(part,{{m,part}})
-return true
+hit:FireServer(list[1][2],list)
+return
 end
-local function clickHit(tool)
 tool:Activate()
 pcall(function()
 local vu=game:GetService("VirtualUser")
@@ -15943,46 +16003,57 @@ vu:CaptureController()
 vu:ClickButton1(Vector2.new(0,0))
 end)
 end
+local function tally(seen)
+for o,h in pairs(seen)do
+if h.Health<=0 and not counted[o]then
+counted[o]=true
+if clean(o.Name)==quest.enemy then quest.kills+=1 end
+end
+end
+end
 local function fight(m)
 local h=m:FindFirstChildOfClass("Humanoid")
-travel(m:GetPivot()*CFrame.new(0,8,0),farming)
+local anchor=m:GetPivot()
+local up=Vector3.new(0,height,0)
+travel(CFrame.new(anchor.Position+up),farming)
 local start=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 if not(start and h and farming())then return end
 -- a copy parked in ReplicatedStorage cannot be hit; wait for the real one to spawn
-if m:IsDescendantOf(RS)or(start.Position-m:GetPivot().Position).Magnitude>40 then return end
+if m:IsDescendantOf(RS)or(start.Position-m:GetPivot().Position).Magnitude>height+30 then return end
 local started=os.clock()
 local checked,health=started,h.Health
+local seen={}
 while h.Health>0 and m.Parent and farming()and os.clock()-started<60 do
 local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
 local me=char and char:FindFirstChildOfClass("Humanoid")
 if not(root and me and me.Health>0)then break end
-root.CFrame=m:GetPivot()*CFrame.new(0,8,0)
+if not bring then anchor=m:GetPivot()end
+root.CFrame=CFrame.new(anchor.Position+Vector3.new(0,height,0))
 root.AssemblyLinearVelocity=Vector3.zero
 local tool=equip()
 if not tool then return"No "..weapon.." found in your backpack"end
-if silent then
-if not silentHit(m)then return"Silent M1 is not available here. Turn it off to use clicks"end
-else
-clickHit(tool)
-end
+local list=gather(m,anchor)
+for _,e in ipairs(list)do seen[e[1]]=e[1]:FindFirstChildOfClass("Humanoid")end
+strike(tool,list)
+tally(seen)
 if os.clock()-checked>4 then
-if silent and h.Health>=health then return"Silent M1 is doing no damage. Turn it off to use clicks"end
+if h.Health>=health then return"Hits are not landing. Try a lower farm height"end
 checked,health=os.clock(),h.Health
 end
 task.wait(fast and 0.12 or 0.16)
 end
+tally(seen)
 end
 local function step()
 local want
 if mode.level then
 local q=bestQuest()
 if not q then return"No quest found for your level on this sea"end
-if not questActive(q.enemy)then
+if not questActive(q)then
 local cf=giver(q.req)
 if cf and not travel(cf,farming)then return end
-invoke("StartQuest",q.name,q.index)
-task.wait(1)
+takeQuest(q)
 end
 want=function(n)return n==q.enemy end
 elseif mode.picked then
@@ -16014,8 +16085,12 @@ end
 FT:CreateMultiSearch({Name="Enemy list",Options=options,Callback=function(n,v)chosen[n]=v or nil end})
 FT:CreateSection("Attack")
 FT:CreateDropdown({Name="Weapon",Options={"Melee","Sword"},CurrentOption={"Melee"},Callback=function(v)weapon=v[1]end})
-FT:CreateToggle({Name="Silent M1 (no clicking)",CurrentValue=true,Callback=function(v)silent=v end})
 FT:CreateToggle({Name="Slightly faster attack",CurrentValue=false,Callback=function(v)fast=v end})
+FT:CreateSlider({Name="Farm height (higher = safer)",Range={8,40},Increment=1,CurrentValue=15,Callback=function(v)height=v end})
+FT:CreateSection("Bring Enemies")
+FT:CreateToggle({Name="Bring Enemies",CurrentValue=false,Callback=function(v)bring=v end})
+FT:CreateSlider({Name="Bring range",Range={20,300},Increment=10,CurrentValue=60,Callback=function(v)bringRange=v end})
+FT:CreateSlider({Name="Extra enemies to bring",Range={1,8},Increment=1,CurrentValue=3,Callback=function(v)bringCount=v end})
 task.spawn(function()
 local last
 while RUN.on do
