@@ -1,7 +1,4 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="9.3"
-local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
-local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
 local StarterGui=game:GetService("StarterGui")
 local TeleportService=game:GetService("TeleportService")
@@ -49,258 +46,25 @@ local ok2,r=pcall(req,{Url=url,Method="GET"})
 if ok2 and r and r.Body and#r.Body>0 then return r.Body end
 end
 end
-local function makeUI()
-local UIS=game:GetService("UserInputService")
-local R={}
-local C3=Color3.fromRGB
-local function pal(bg,card,hero,row,accent,alt,text,dim)
-return{bg=bg,card=card,hero=hero,row=row,accent=accent,alt=alt,text=text,dim=dim}
+local function loadRayfield()
+for _,url in ipairs({
+"https://sirius.menu/rayfield",
+"https://raw.githubusercontent.com/SiriusSoftwareLtd/Rayfield/main/source.lua",
+})do
+local src=fetch(url)
+if src then
+local ok,lib=pcall(function()return loadstring(src)()end)
+if ok and type(lib)=="table" then return lib end
 end
-local THEMES={
-["Capri"]=pal(C3(16,10,22),C3(30,19,42),C3(8,5,12),C3(44,28,60),C3(235,40,115),C3(70,255,130),C3(245,240,250),C3(160,140,180)),
-["Frost"]=pal(C3(212,214,220),C3(232,234,239),C3(14,16,26),C3(248,249,252),C3(158,102,32),C3(58,140,90),C3(20,24,36),C3(105,110,125)),
-["Neon Night"]=pal(C3(8,12,24),C3(17,24,44),C3(3,6,14),C3(28,38,66),C3(0,170,255),C3(255,70,200),C3(235,245,255),C3(130,150,190)),
-}
-local theme,pixel,size="Capri",true,"Normal"
-local paints,conns={},{}
-local gui,scale,toasts
-local function paint(fn)paints[#paints+1]=fn fn(THEMES[theme])end
-local function repaint()for _,fn in ipairs(paints)do pcall(fn,THEMES[theme])end end
-local function mk(cls,props,parent)
-local o=Instance.new(cls)
-for k,v in pairs(props)do o[k]=v end
-o.Parent=parent
-return o
 end
-local function box(cls,props,parent,key,radius)
-props.BorderSizePixel=0
-local o=mk(cls,props,parent)
-local c=mk("UICorner",{},o)
-local s=mk("UIStroke",{ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o)
-paint(function(t)
-o.BackgroundColor3=t[key]
-c.CornerRadius=UDim.new(0,pixel and 0 or(radius or 12))
-s.Color,s.Thickness,s.Transparency=t.accent,pixel and 2 or 1,pixel and 0.35 or 0.8
-end)
-return o
-end
-local function text(cls,props,parent,key,px)
-if props.BackgroundTransparency==nil then props.BackgroundTransparency=1 end
-local o=mk(cls,props,parent)
-paint(function(t)
-o.TextColor3=t[key]
-o.Font=pixel and Enum.Font.Arcade or Enum.Font.GothamMedium
-o.TextSize=px or 13
-end)
-return o
-end
-local function list(parent,gap,dir)
-return mk("UIListLayout",{Padding=UDim.new(0,gap),SortOrder=Enum.SortOrder.LayoutOrder,
-FillDirection=dir or Enum.FillDirection.Vertical},parent)
-end
-local function isPress(i)
-return i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch
-end
-local function rescale()
-local v=workspace.CurrentCamera.ViewportSize
-local fit=math.min(1,(v.X-20)/640,(v.Y-20)/420)
-scale.Scale=fit*({Small=0.85,Normal=1,Large=1.15})[size]
-end
-function R:Notify(o)
-if not toasts then return end
-local f=box("TextLabel",{Size=UDim2.new(1,0,0,62),Text="",TextWrapped=true},toasts,"card")
-paint(function(t)f.TextColor3,f.Font,f.TextSize=t.text,pixel and Enum.Font.Arcade or Enum.Font.Gotham,12 end)
-f.Text=tostring(o.Title).."\n"..tostring(o.Content)
-task.delay(o.Duration or 5,function()f:Destroy()end)
-end
-function R:Destroy()
-for _,c in ipairs(conns)do c:Disconnect()end
-if gui then gui:Destroy()end
-end
-function R:CreateWindow(o)
-gui=mk("ScreenGui",{Name="Rayfield",ResetOnSpawn=false,DisplayOrder=50,ZIndexBehavior=Enum.ZIndexBehavior.Sibling},o.Parent)
-local main=box("Frame",{Name="Main",AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0.5,0.5),Size=UDim2.fromOffset(640,420),Active=true},gui,"bg",18)
-scale=mk("UIScale",{},main)
-rescale()
-toasts=mk("Frame",{BackgroundTransparency=1,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-10,0,10),Size=UDim2.fromOffset(250,400)},gui)
-list(toasts,6)
-local top=mk("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,44),Active=true},main)
-text("TextLabel",{Position=UDim2.fromOffset(14,0),Size=UDim2.fromOffset(90,44),Text="CAPRI",TextXAlignment=Enum.TextXAlignment.Left},top,"accent",18)
-local bar=mk("ScrollingFrame",{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(100,7),Size=UDim2.new(1,-144,0,30),
-ScrollBarThickness=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.X,ScrollingDirection=Enum.ScrollingDirection.X},top)
-list(bar,4,Enum.FillDirection.Horizontal)
-local close=text("TextButton",{Position=UDim2.new(1,-38,0,7),Size=UDim2.fromOffset(30,30),Text="X"},top,"text",14)
-close.MouseButton1Click:Connect(function()gui.Enabled=false R:Notify({Title="Capri",Content="Press K to bring the window back."})end)
-local hero=box("Frame",{Position=UDim2.fromOffset(10,48),Size=UDim2.new(1,-20,0,58)},main,"hero")
-local title=mk("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-120,0,24),TextColor3=Color3.new(1,1,1),TextXAlignment=Enum.TextXAlignment.Left,Text=""},hero)
-local sub=text("TextLabel",{Position=UDim2.fromOffset(14,33),Size=UDim2.new(1,-28,0,16),Text="",TextXAlignment=Enum.TextXAlignment.Left},hero,"alt",12)
-local clock=mk("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(1,-110,0,8),Size=UDim2.fromOffset(96,24),TextColor3=Color3.new(1,1,1),TextXAlignment=Enum.TextXAlignment.Right},hero)
-paint(function()
-local f=pixel and Enum.Font.Arcade or Enum.Font.GothamBold
-title.Font,clock.Font=f,f
-title.TextSize,clock.TextSize=20,16
-end)
-task.spawn(function()
-while gui.Parent do clock.Text=os.date("%H:%M")sub.Text="choom, what are we doing today?" task.wait(1)end
-end)
-local drag,from,start
-top.InputBegan:Connect(function(i)if isPress(i)then drag,from,start=true,i.Position,main.Position end end)
-conns[#conns+1]=UIS.InputChanged:Connect(function(i)
-if drag and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
-local d=i.Position-from
-main.Position=start+UDim2.fromOffset(d.X,d.Y)
-end
-end)
-local sliding
-conns[#conns+1]=UIS.InputChanged:Connect(function(i)
-if sliding and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then sliding(i.Position.X)end
-end)
-conns[#conns+1]=UIS.InputEnded:Connect(function(i)if isPress(i)then drag,sliding=false,nil end end)
-conns[#conns+1]=UIS.InputBegan:Connect(function(i,gp)
-if not gp and i.KeyCode==Enum.KeyCode.K then gui.Enabled=not gui.Enabled end
-end)
-local W,current={},nil
-function W:CreateTab(name)
-local T={}
-local page=mk("ScrollingFrame",{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(10,114),Size=UDim2.new(1,-20,1,-124),
-CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4,Visible=false},main)
-local cols,count={},{0,0}
-for i=1,2 do
-cols[i]=mk("Frame",{BackgroundTransparency=1,Position=UDim2.new((i-1)*0.5,(i-1)*4+2,0,2),Size=UDim2.new(0.5,-8,0,0),AutomaticSize=Enum.AutomaticSize.Y},page)
-list(cols[i],8)
-end
-local tab=text("TextButton",{Size=UDim2.fromOffset(#name*8+18,28),Text=name,AutoButtonColor=false},bar,"text",13)
-local corner=mk("UICorner",{},tab)
-paint(function(t)
-corner.CornerRadius=UDim.new(0,pixel and 0 or 10)
-tab.BackgroundColor3=t.accent
-tab.BackgroundTransparency=current==T and 0 or 1
-tab.TextColor3=current==T and Color3.new(1,1,1)or t.text
-end)
-local function open()
-if current then current.page.Visible=false end
-current,T.page=T,page
-page.Visible,title.Text=true,name
-repaint()
-end
-T.page=page
-tab.MouseButton1Click:Connect(open)
-local card,col
-local function newCard(label)
-col=count[1]<=count[2]and 1 or 2
-card=box("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y},cols[col],"card")
-list(card,6)
-mk("UIPadding",{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},card)
-text("TextLabel",{Size=UDim2.new(1,0,0,18),Text=label,TextXAlignment=Enum.TextXAlignment.Left},card,"accent",14)
-count[col]+=1
-end
-local function row(h,cls)
-if not card then newCard(name)end
-count[col]+=h/36
-return box(cls or"Frame",{Size=UDim2.new(1,0,0,h)},card,"row",8)
-end
-local function label(parent,str,w)
-return text("TextLabel",{Position=UDim2.fromOffset(8,0),Size=UDim2.new(1,-w,0,32),Text=str,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left},parent,"text",12)
-end
-function T:CreateSection(str)newCard(str)end
-function T:CreateParagraph(p)
-local f=row(56)
-label(f,p.Title.."\n"..p.Content,16).Size=UDim2.new(1,-16,1,0)
-end
-function T:CreateButton(p)
-local b=row(32,"TextButton")
-b.Text=""
-label(b,p.Name,30)
-text("TextLabel",{Position=UDim2.new(1,-24,0,0),Size=UDim2.fromOffset(18,32),Text=">"},b,"accent")
-b.MouseButton1Click:Connect(function()task.spawn(p.Callback)end)
-end
-function T:CreateToggle(p)
-local f=row(32)
-label(f,p.Name,54)
-local b=mk("TextButton",{Text="",AutoButtonColor=false,BorderSizePixel=0,Position=UDim2.new(1,-44,0,7),Size=UDim2.fromOffset(36,18)},f)
-local knob=mk("Frame",{BorderSizePixel=0,Size=UDim2.fromOffset(14,14),BackgroundColor3=Color3.new(1,1,1)},b)
-local r1,r2=mk("UICorner",{},b),mk("UICorner",{},knob)
-local E={CurrentValue=p.CurrentValue==true}
-local function show(t)
-t=t or THEMES[theme]
-b.BackgroundColor3=E.CurrentValue and t.accent or t.dim
-knob.Position=UDim2.fromOffset(E.CurrentValue and 20 or 2,2)
-r1.CornerRadius=UDim.new(pixel and 0 or 1,0)
-r2.CornerRadius=r1.CornerRadius
-end
-paint(show)
-function E:Set(v)E.CurrentValue=v show()task.spawn(p.Callback,v)end
-b.MouseButton1Click:Connect(function()E:Set(not E.CurrentValue)end)
-return E
-end
-function T:CreateSlider(p)
-local f=row(46)
-local l=label(f,p.Name,16)
-l.Size=UDim2.new(1,-16,0,26)
-local track=mk("TextButton",{Text="",AutoButtonColor=false,BorderSizePixel=0,Position=UDim2.fromOffset(8,30),Size=UDim2.new(1,-16,0,8)},f)
-local fill=mk("Frame",{BorderSizePixel=0},track)
-local lo,hi,step=p.Range[1],p.Range[2],p.Increment or 1
-local E={CurrentValue=p.CurrentValue or lo}
-local function show()
-local t=THEMES[theme]
-track.BackgroundColor3,fill.BackgroundColor3=t.dim,t.accent
-fill.Size=UDim2.fromScale(math.clamp((E.CurrentValue-lo)/(hi-lo),0,1),1)
-l.Text=p.Name..": "..E.CurrentValue..(p.Suffix or"")
-end
-paint(show)
-function E:Set(v)
-v=math.clamp(lo+math.floor((v-lo)/step+0.5)*step,lo,hi)
-if v==E.CurrentValue then return end
-E.CurrentValue=v show()task.spawn(p.Callback,v)
-end
-track.InputBegan:Connect(function(i)
-if not isPress(i)then return end
-sliding=function(x)E:Set(lo+(hi-lo)*math.clamp((x-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1))end
-sliding(i.Position.X)
-end)
-return E
-end
-function T:CreateDropdown(p)
-local b=row(32,"TextButton")
-b.Text=""
-local i=table.find(p.Options,p.CurrentOption[1])or 1
-local l=label(b,p.Name..": "..p.Options[i],16)
-local E={CurrentOption={p.Options[i]}}
-function E:Set(v)
-i=table.find(p.Options,v[1])or i
-E.CurrentOption={p.Options[i]}
-l.Text=p.Name..": "..p.Options[i]
-task.spawn(p.Callback,E.CurrentOption)
-end
-b.MouseButton1Click:Connect(function()E:Set({p.Options[i%#p.Options+1]})end)
-return E
-end
-if not current then open()end
-return T
-end
-function W:Appearance(tab)
-local function save()
-pcall(function()writefile("capri_look.txt",theme.."|"..tostring(pixel).."|"..size)end)
-repaint()
-rescale()
-end
-pcall(function()
-local a,b,c=readfile("capri_look.txt"):match("^([^|]+)|(%a+)|(%a+)")
-if THEMES[a]then theme,pixel,size=a,b=="true",c end
-end)
-tab:CreateSection("Window look")
-tab:CreateDropdown({Name="Colors",Options={"Capri","Frost","Neon Night"},CurrentOption={theme},Callback=function(v)theme=v[1]save()end})
-tab:CreateToggle({Name="Pixel style",CurrentValue=pixel,Callback=function(v)pixel=v save()end})
-tab:CreateDropdown({Name="Window size",Options={"Small","Normal","Large"},CurrentOption={size},Callback=function(v)size=v[1]save()end})
-repaint()
-rescale()
-end
-return W
-end
-return R
 end
 local function main()
-local Rayfield=makeUI()
+local Rayfield=loadRayfield()
+if not Rayfield then
+warn("[Capri] Could not load Rayfield (no HttpGet/loadstring in this executor, or the site is blocked).")
+toast("Capri","Could not load Rayfield. Your executor may block HttpGet/loadstring.")
+return
+end
 local X={}
 local RUN,conns={on=true},{}
 local function bind(signal,fn)
@@ -15380,21 +15144,18 @@ warn("[Capri] failed to load: " .. tostring(errCapri))
 toast("Capri failed",tostring(errCapri))
 return
 end
-if X.C.cutscene and not env.__CapriUpdateGui then
+if X.C.cutscene then
 local okScene,errScene=pcall(X.C.cutscene)
 if not okScene then warn("[Capri] cutscene: " .. tostring(errScene))end
 end
 X.C.introDone=true
 
 local Window=Rayfield:CreateWindow({
-Parent=espContainer.Parent,
 Name="Capri",
 Theme=(function()
-local t=makeTheme(Color3.fromRGB(99,102,241))
-t.Background,t.Topbar=Color3.fromRGB(17,18,23),Color3.fromRGB(23,24,31)
-t.ElementBackground,t.ElementBackgroundHover=Color3.fromRGB(26,28,36),Color3.fromRGB(33,35,45)
-t.SecondaryElementBackground,t.TabBackground=Color3.fromRGB(22,23,30),Color3.fromRGB(28,30,39)
-t.ElementStroke,t.SecondaryElementStroke,t.TabStroke=Color3.fromRGB(44,46,60),Color3.fromRGB(38,40,52),Color3.fromRGB(44,46,60)
+local green=Color3.fromRGB(70,255,130)
+local t=makeTheme(Color3.fromRGB(235,40,115))
+t.ToggleEnabled,t.ToggleEnabledStroke,t.SliderProgress,t.SliderStroke=green,green,green,green
 return t
 end)(),
 LoadingTitle="Capri",
@@ -15416,15 +15177,83 @@ return tab
 end
 end
 
-local T={}
-for _,n in ipairs({"Farm","Events","Raids","Sea","Player","Settings"})do
-T[n]=Window:CreateTab(n,ICON)
-end
-for _,n in ipairs({"Farm","Events","Raids","Sea"})do
-T[n]:CreateSection(n)
-T[n]:CreateParagraph({Title="Nothing here yet",Content="This tab is ready for your game's "..n.." features."})
-end
 X.C.buildTab(Window,ICON)
+do
+local PINK,GREEN,DARK=Color3.fromRGB(235,40,115),Color3.fromRGB(70,255,130),Color3.fromRGB(16,10,22)
+local WHITE=Color3.new(1,1,1)
+local function restyle(o)
+if o:IsA("UICorner")then
+o.CornerRadius=UDim.new(0,2)
+elseif o:IsA("TextLabel")or o:IsA("TextButton")or o:IsA("TextBox")then
+o.Font=(o.Name=="Title" and o.Parent and o.Parent.Name=="Topbar")and Enum.Font.Arcade or Enum.Font.Code
+end
+end
+local ok,err=pcall(function()
+local gui=espContainer.Parent:FindFirstChild("Rayfield")
+if not gui then
+gui=game:GetService("CoreGui"):FindFirstChild("Rayfield",true)
+end
+local main=gui and gui:FindFirstChild("Main")
+if not main then return end
+for i,o in ipairs(gui:GetDescendants())do
+pcall(restyle,o)
+if i%200==0 then task.wait()end
+end
+bind(gui.DescendantAdded,function(o)pcall(restyle,o)end)
+local deco=Instance.new("Folder")
+deco.Name="CapriDeco"
+local function px(par,pos,w,h,col)
+local f=Instance.new("Frame")
+f.BorderSizePixel,f.BackgroundColor3,f.ZIndex,f.Active=0,col,50,false
+f.Position,f.Size=pos,UDim2.fromOffset(w,h)
+f.Parent=par
+return f
+end
+for _,c in ipairs({{0,0,PINK},{1,0,GREEN},{0,1,GREEN},{1,1,PINK}})do
+local sx,sy=c[1]==0 and 1 or-1,c[2]==0 and 1 or-1
+for _,b in ipairs({{0,0},{1,0},{2,0},{3,0},{0,1},{0,2},{0,3},{1,1}})do
+local f=px(deco,UDim2.new(c[1],sx*(3+b[1]*5),c[2],sy*(3+b[2]*5)),5,5,c[3])
+f.AnchorPoint=Vector2.new(c[1],c[2])
+end
+end
+local face=Instance.new("Frame")
+face.BackgroundTransparency,face.Active,face.ZIndex=1,false,50
+face.Position,face.Size=UDim2.new(0.58,0,0,8),UDim2.fromOffset(33,27)
+face.Parent=deco
+local colors={R=PINK,K=Color3.fromRGB(14,10,22),G=GREEN,W=WHITE}
+for y,row in ipairs({"R..R...R..R","RR.RR.RR.RR",".RRRRRRRRR.","RKKKKRKKKKR","RGGGGKGGGGR",
+".GWWGKGWWG.",".KGGGGGGGK.","..KWKWKWK..","....KKK...."})do
+for x=1,#row do
+local col=colors[row:sub(x,x)]
+if col then px(face,UDim2.fromOffset((x-1)*3,(y-1)*3),3,3,col)end
+end
+end
+local stars={}
+for i=1,14 do
+local onTop=i%2==0
+stars[i]=px(deco,UDim2.new(0.04+math.random()*0.92,0,onTop and 0 or 1,onTop and 2 or-5),3,3,WHITE)
+end
+local glitch=px(deco,UDim2.new(0,20,1,-3),40,2,GREEN)
+local stroke=Instance.new("UIStroke")
+stroke.Name,stroke.Color,stroke.Thickness="CapriStroke",PINK,2
+stroke.Parent=main
+deco.Parent=main
+task.spawn(function()
+while RUN.on and main.Parent do
+task.wait(0.25)
+if gui.Enabled and main.Visible then
+for _=1,3 do
+stars[math.random(#stars)].BackgroundTransparency=math.random()
+end
+glitch.Position=UDim2.new(math.random()*0.8,0,1,-3)
+glitch.BackgroundColor3=math.random()<0.5 and PINK or GREEN
+end
+end
+end)
+end)
+if not ok then warn("[Capri] skin: " .. tostring(err))end
+end
+
 env.__CapriStop=function()
 RUN.on=false
 for _,c in ipairs(conns)do pcall(function()c:Disconnect()end)end
@@ -15434,8 +15263,7 @@ pcall(function()espContainer:Destroy()end)
 pcall(function()Rayfield:Destroy()end)
 end
 do
-local VT=T.Settings
-VT:CreateSection("Visuals")
+local VT=Window:CreateTab("Visuals",ICON)
 local saved={}
 local function set(obj,prop,val)
 saved[obj]=saved[obj]or{}
@@ -15482,6 +15310,27 @@ if os.clock()-last<0.5 then return end
 last=os.clock()
 pcall(apply)
 end)
+local COLORS={
+["Capri Pink"]={235,40,115},["Crimson"]={220,40,50},["Sunset Orange"]={255,125,35},
+["Gold"]={230,185,40},["Emerald"]={35,190,110},["Cyan"]={30,190,220},
+["Ocean Blue"]={45,110,235},["Royal Purple"]={140,70,230},["Sakura"]={245,140,185},
+}
+VT:CreateDropdown({Name="Window Color",
+Options={"Capri Pink","Crimson","Sunset Orange","Gold","Emerald","Cyan","Ocean Blue","Royal Purple","Sakura"},
+CurrentOption={"Capri Pink"},MultipleOptions=false,
+Callback=function(opt)
+local name=type(opt)=="table" and opt[1] or opt
+local c=COLORS[name]
+if not c then return end
+local col=Color3.fromRGB(c[1],c[2],c[3])
+local t=makeTheme(col)
+if name=="Capri Pink" then
+local green=Color3.fromRGB(70,255,130)
+t.ToggleEnabled,t.ToggleEnabledStroke,t.SliderProgress,t.SliderStroke=green,green,green,green
+end
+local ok,err=pcall(function()Window.ModifyTheme(t)end)
+if not ok then warn("[Capri] theme: " .. tostring(err))end
+end})
 local oldStop=env.__CapriStop
 env.__CapriStop=function()
 bright,noFog=false,false
@@ -15490,294 +15339,6 @@ restore(FOG)
 oldStop()
 end
 end
-do
-local PT=T.Player
-PT:CreateSection("Movement")
-local speedOn,jumpOn=false,false
-local speed,jump=16,50
-local saved=setmetatable({},{__mode="k"})
-local function set(h,p,v)
-saved[h]=saved[h]or{}
-if saved[h][p]==nil then saved[h][p]=h[p]end
-if h[p]~=v then h[p]=v end
-end
-local function restore(p)
-for h,list in pairs(saved)do
-if list[p]~=nil then pcall(function()h[p]=list[p]end)list[p]=nil end
-end
-end
-local function apply()
-local h=hum()
-if not h then return end
-if speedOn then set(h,"WalkSpeed",speed)end
-if jumpOn then
-if h.UseJumpPower then
-set(h,"JumpPower",jump)
-else
-set(h,"JumpHeight",jump*jump/(2*workspace.Gravity))
-end
-end
-end
-local function restoreJump()restore("JumpPower")restore("JumpHeight")end
-PT:CreateToggle({Name="Custom walkspeed",CurrentValue=false,Callback=function(v)
-speedOn=v
-if v then pcall(apply)else restore("WalkSpeed")end
-end})
-PT:CreateSlider({Name="Walkspeed",Range={16,200},Increment=1,CurrentValue=16,Callback=function(v)speed=v pcall(apply)end})
-PT:CreateToggle({Name="Custom jump power",CurrentValue=false,Callback=function(v)
-jumpOn=v
-if v then pcall(apply)else restoreJump()end
-end})
-PT:CreateSlider({Name="Jump power",Range={50,300},Increment=5,CurrentValue=50,Callback=function(v)jump=v pcall(apply)end})
-bind(RunService.Heartbeat,function()pcall(apply)end)
-local waterOn,infJump,pad=false,false,nil
-local function dropPad()if pad then pad:Destroy()pad=nil end end
-bind(RunService.Heartbeat,function()
-if not waterOn then return end
-local ch=player.Character
-local root=ch and ch:FindFirstChild("HumanoidRootPart")
-if not root then dropPad()return end
-local rp=RaycastParams.new()
-rp.FilterType=Enum.RaycastFilterType.Exclude
-rp.FilterDescendantsInstances={ch,pad}
-rp.IgnoreWater=false
-local hit=workspace:Raycast(root.Position+Vector3.new(0,3,0),Vector3.new(0,-40,0),rp)
-local water=hit and(hit.Material==Enum.Material.Water or hit.Instance.Name:lower():find("water"))
-if not water or root.Position.Y<hit.Position.Y+1.5 then dropPad()return end
-if not pad then
-pad=Instance.new("Part")
-pad.Name,pad.Anchored,pad.Transparency,pad.Size="CapriWaterPad",true,1,Vector3.new(14,1,14)
-pad.Parent=workspace
-end
-pad.CFrame=CFrame.new(root.Position.X,hit.Position.Y-0.4,root.Position.Z)
-end)
-bind(UIS.JumpRequest,function()
-local h=hum()
-if infJump and h and h.Health>0 then h:ChangeState(Enum.HumanoidStateType.Jumping)end
-end)
-PT:CreateToggle({Name="Walk on water",CurrentValue=false,Callback=function(v)
-waterOn=v
-if not v then dropPad()end
-end})
-PT:CreateToggle({Name="Infinite jump",CurrentValue=false,Callback=function(v)infJump=v end})
-do
-local on,trigger,maxDist=false,40,150
-local fleeing,threats,last=false,{},0
-local function scan()
-local me=player.Character
-local found={}
-local function add(m)
-if m==me or not m:IsA("Model")then return end
-local h=m:FindFirstChildOfClass("Humanoid")
-local r=m:FindFirstChild("HumanoidRootPart")
-if not(h and r and h.Health>0)then return end
-local pl=Players:GetPlayerFromCharacter(m)
-if pl and player.Team and pl.Team==player.Team then return end
-found[r]=true
-end
-for _,m in ipairs(workspace:GetChildren())do add(m)end
-for _,n in ipairs({"Enemies","Characters","Mobs","NPCs"})do
-local f=workspace:FindFirstChild(n)
-if f then for _,m in ipairs(f:GetChildren())do add(m)end end
-end
-threats=found
-end
-bind(RunService.Heartbeat,function(dt)
-if not on then fleeing=false return end
-local h=hum()
-local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-if not(h and root and h.Health>0 and h.MaxHealth>0)then fleeing=false return end
-local hp=h.Health/h.MaxHealth*100
-if hp<=trigger then
-if not fleeing then X.C.say("HP's low, choom! Backing you off!","worried",4)end
-fleeing=true
-elseif hp>=math.min(trigger+20,99)then
-fleeing=false
-end
-if not fleeing then return end
-if os.clock()-last>0.3 then last=os.clock()scan()end
-local near,best=nil,math.huge
-for r in pairs(threats)do
-if r.Parent then
-local d=(r.Position-root.Position).Magnitude
-if d<best then near,best=r,d end
-end
-end
-local missing=1-math.clamp(hp/100,0,1)
-local safe=40+(maxDist-40)*missing
-if not near or best>=safe then return end
-local away=(root.Position-near.Position)*Vector3.new(1,0,1)
-away=away.Magnitude>0.1 and away.Unit or-root.CFrame.LookVector
-local dir=(away+Vector3.new(0,0.5,0)).Unit
-local step=math.min((80+120*missing)*dt,safe-best)
-root.CFrame=root.CFrame+dir*step
-root.AssemblyLinearVelocity=Vector3.zero
-end)
-PT:CreateSection("Safety")
-PT:CreateToggle({Name="Retreat when low HP",CurrentValue=false,Callback=function(v)on=v end})
-PT:CreateSlider({Name="Retreat below HP",Range={10,90},Increment=5,Suffix="%",CurrentValue=40,Callback=function(v)trigger=v end})
-PT:CreateSlider({Name="Max safe distance",Range={60,300},Increment=10,Suffix=" studs",CurrentValue=150,Callback=function(v)maxDist=v end})
-end
-local oldStop=env.__CapriStop
-env.__CapriStop=function()
-speedOn,jumpOn,waterOn,infJump=false,false,false,false
-dropPad()
-restore("WalkSpeed")
-restoreJump()
-oldStop()
-end
-end
-do
-local ST=T.Settings
-local FILE="capri_hub.lua"
-local function note(msg)Rayfield:Notify({Title="Settings",Content=msg,Duration=6})end
-local autoExec,antiAfk=env.__CapriAutoExec==true,false
-local queue=queue_on_teleport or(syn and syn.queue_on_teleport)or(fluxus and fluxus.queue_on_teleport)
-ST:CreateSection("Utility")
-ST:CreateToggle({Name="Auto execute after teleport",CurrentValue=autoExec,Callback=function(v)
-autoExec,env.__CapriAutoExec=v,v
-if v and not(queue and isfile and isfile(FILE))then
-note("Needs queue_on_teleport support, and this script saved as "..FILE.." in your executor's workspace folder.")
-end
-end})
-bind(player.OnTeleport,function(state)
-if autoExec and queue and state==Enum.TeleportState.Started then
-queue('(getgenv and getgenv() or _G).__CapriAutoExec=true loadstring(readfile("'..FILE..'"))()')
-end
-end)
-ST:CreateToggle({Name="Anti AFK",CurrentValue=false,Callback=function(v)antiAfk=v end})
-bind(player.Idled,function()
-if not antiAfk then return end
-pcall(function()
-local vu=game:GetService("VirtualUser")
-vu:CaptureController()
-vu:ClickButton2(Vector2.new())
-end)
-end)
-ST:CreateSection("Server")
-ST:CreateButton({Name="Rejoin",Callback=function()
-local ok=pcall(function()TeleportService:TeleportToPlaceInstance(game.PlaceId,game.JobId,player)end)
-if not ok then note("Rejoin failed.")end
-end})
-ST:CreateButton({Name="Hop server",Callback=function()
-local body=fetch("https://games.roblox.com/v1/games/"..game.PlaceId.."/servers/Public?limit=100")
-local ok,data=pcall(function()return HttpService:JSONDecode(body)end)
-local list={}
-if ok and data and data.data then
-for _,sv in ipairs(data.data)do
-if sv.id~=game.JobId and sv.playing<sv.maxPlayers then list[#list+1]=sv.id end
-end
-end
-if #list==0 then note("No other open server found. Try again shortly.")return end
-pcall(function()TeleportService:TeleportToPlaceInstance(game.PlaceId,list[math.random(#list)],player)end)
-end})
-end
-do
-local ST=T.Settings
-local C=X.C
-local auto,busy=true,false
-local function newer(a,b)
-local x,y=a:gmatch("%d+"),b:gmatch("%d+")
-while true do
-local m,n=x(),y()
-if not m and not n then return false end
-m,n=tonumber(m)or 0,tonumber(n)or 0
-if m~=n then return m>n end
-end
-end
-local function note(msg)Rayfield:Notify({Title="Updates",Content=msg,Duration=6})end
-local function tween(o,t,p)game:GetService("TweenService"):Create(o,TweenInfo.new(t,Enum.EasingStyle.Quad),p):Play()end
-local function scene(ver)
-local gui=Instance.new("ScreenGui")
-gui.Name,gui.DisplayOrder,gui.IgnoreGuiInset,gui.ResetOnSpawn="CapriUpdate",100,true,false
-gui.Parent=espContainer.Parent
-local bg=Instance.new("Frame")
-bg.Size,bg.BackgroundColor3,bg.BackgroundTransparency,bg.BorderSizePixel=UDim2.fromScale(1,1),Color3.fromRGB(10,8,18),1,0
-bg.Parent=gui
-local function label(y,size,col,text)
-local l=Instance.new("TextLabel")
-l.BackgroundTransparency,l.Font,l.TextSize,l.TextColor3,l.Text=1,Enum.Font.Arcade,size,col,text
-l.Position,l.Size=UDim2.fromScale(0,y),UDim2.new(1,0,0,size+10)
-l.Parent=bg
-return l
-end
-tween(bg,0.5,{BackgroundTransparency=0})
-task.wait(0.6)
-local title=label(0.38,34,Color3.fromRGB(70,255,130),"")
-for i=1,#"NEW PATCH DETECTED" do
-title.Text=("NEW PATCH DETECTED"):sub(1,i)
-task.wait(0.04)
-end
-label(0.47,20,Color3.fromRGB(240,240,245),"v"..CAPRI_VERSION.."  >  v"..ver)
-local back=Instance.new("Frame")
-back.AnchorPoint,back.Position,back.Size=Vector2.new(0.5,0),UDim2.fromScale(0.5,0.57),UDim2.new(0.5,0,0,10)
-back.BackgroundColor3,back.BorderSizePixel=Color3.fromRGB(40,36,56),0
-back.Parent=bg
-local bar=Instance.new("Frame")
-bar.Size,bar.BackgroundColor3,bar.BorderSizePixel=UDim2.fromScale(0,1),Color3.fromRGB(235,40,115),0
-bar.Parent=back
-tween(bar,1.8,{Size=UDim2.fromScale(1,1)})
-task.wait(2.1)
-return gui
-end
-local function check(manual)
-if busy then return end
-if VERSION_URL=="" or SCRIPT_URL=="" then
-if manual then note("Set VERSION_URL and SCRIPT_URL at the top of the script first.")end
-return
-end
-busy=true
-local ver=(fetch(VERSION_URL)or""):match("^%s*v?([%d%.]+)%s*$")
-if ver and newer(ver,CAPRI_VERSION)then
-local src=fetch(SCRIPT_URL)
-local fn=src and loadstring(src)
-if fn then
-while RUN.on and(C.playing or C.mini or C.searching)do task.wait(2)end
-if not RUN.on then return end
-C.say("Choom! I sniffed out a fresh patch, v"..ver..". Hold tight, I'm slipping into it!","excited",4)
-task.wait(4)
-if not RUN.on then return end
-local gui=scene(ver)
-env.__CapriUpdateGui=gui
-env.__CapriUpdatedTo=ver
-pcall(function()if writefile then writefile("capri_hub.lua",src)end end)
-task.delay(25,function()pcall(function()gui:Destroy()end)end)
-task.spawn(function()
-local ok,err=pcall(fn)
-if not ok then warn("[Capri] update: "..tostring(err))pcall(function()gui:Destroy()end)end
-end)
-return
-elseif manual then note("Found v"..ver..", but it could not be downloaded or loaded.")
-end
-elseif manual then note(ver and"You're on the latest version."or"Could not read the version file.")
-end
-busy=false
-end
-ST:CreateSection("Updates (v"..CAPRI_VERSION..")")
-ST:CreateToggle({Name="Auto update",CurrentValue=true,Callback=function(v)auto=v end})
-ST:CreateButton({Name="Check for updates",Callback=function()task.spawn(check,true)end})
-task.spawn(function()
-task.wait(3)
-local gui=env.__CapriUpdateGui
-if gui then
-env.__CapriUpdateGui=nil
-pcall(function()
-for _,o in ipairs(gui:GetDescendants())do
-if o:IsA("GuiObject")then tween(o,0.7,{BackgroundTransparency=1})end
-if o:IsA("TextLabel")then tween(o,0.7,{TextTransparency=1})end
-end
-end)
-task.wait(0.8)
-pcall(function()gui:Destroy()end)
-C.say("Patch installed! v"..CAPRI_VERSION..", fresh chrome and everything.","proud",6)
-end
-while RUN.on do
-if auto and not pcall(check,false)then busy=false end
-task.wait(300)
-end
-end)
-end
-Window:Appearance(T.Settings)
 end
 
 local ok,err=xpcall(main,debug.traceback)
