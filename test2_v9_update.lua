@@ -1,7 +1,7 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="9.0"
-local VERSION_URL="https://raw.githubusercontent.com/free111ds/TEST-BF/main/version.txt"
-local SCRIPT_URL="https://raw.githubusercontent.com/free111ds/TEST-BF/main/test2_v9_update.lua"
+local CAPRI_VERSION="9.1"
+local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
+local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
 local StarterGui=game:GetService("StarterGui")
 local TeleportService=game:GetService("TeleportService")
@@ -49,25 +49,258 @@ local ok2,r=pcall(req,{Url=url,Method="GET"})
 if ok2 and r and r.Body and#r.Body>0 then return r.Body end
 end
 end
-local function loadRayfield()
-for _,url in ipairs({
-"https://sirius.menu/rayfield",
-"https://raw.githubusercontent.com/SiriusSoftwareLtd/Rayfield/main/source.lua",
-})do
-local src=fetch(url)
-if src then
-local ok,lib=pcall(function()return loadstring(src)()end)
-if ok and type(lib)=="table" then return lib end
+local function makeUI()
+local UIS=game:GetService("UserInputService")
+local R={}
+local C3=Color3.fromRGB
+local function pal(bg,card,hero,row,accent,alt,text,dim)
+return{bg=bg,card=card,hero=hero,row=row,accent=accent,alt=alt,text=text,dim=dim}
 end
+local THEMES={
+["Capri"]=pal(C3(16,10,22),C3(30,19,42),C3(8,5,12),C3(44,28,60),C3(235,40,115),C3(70,255,130),C3(245,240,250),C3(160,140,180)),
+["Frost"]=pal(C3(212,214,220),C3(232,234,239),C3(14,16,26),C3(248,249,252),C3(158,102,32),C3(58,140,90),C3(20,24,36),C3(105,110,125)),
+["Neon Night"]=pal(C3(8,12,24),C3(17,24,44),C3(3,6,14),C3(28,38,66),C3(0,170,255),C3(255,70,200),C3(235,245,255),C3(130,150,190)),
+}
+local theme,pixel,size="Capri",true,"Normal"
+local paints,conns={},{}
+local gui,scale,toasts
+local function paint(fn)paints[#paints+1]=fn fn(THEMES[theme])end
+local function repaint()for _,fn in ipairs(paints)do pcall(fn,THEMES[theme])end end
+local function mk(cls,props,parent)
+local o=Instance.new(cls)
+for k,v in pairs(props)do o[k]=v end
+o.Parent=parent
+return o
 end
+local function box(cls,props,parent,key,radius)
+props.BorderSizePixel=0
+local o=mk(cls,props,parent)
+local c=mk("UICorner",{},o)
+local s=mk("UIStroke",{ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o)
+paint(function(t)
+o.BackgroundColor3=t[key]
+c.CornerRadius=UDim.new(0,pixel and 0 or(radius or 12))
+s.Color,s.Thickness,s.Transparency=t.accent,pixel and 2 or 1,pixel and 0.35 or 0.8
+end)
+return o
+end
+local function text(cls,props,parent,key,px)
+if props.BackgroundTransparency==nil then props.BackgroundTransparency=1 end
+local o=mk(cls,props,parent)
+paint(function(t)
+o.TextColor3=t[key]
+o.Font=pixel and Enum.Font.Arcade or Enum.Font.GothamMedium
+o.TextSize=px or 13
+end)
+return o
+end
+local function list(parent,gap,dir)
+return mk("UIListLayout",{Padding=UDim.new(0,gap),SortOrder=Enum.SortOrder.LayoutOrder,
+FillDirection=dir or Enum.FillDirection.Vertical},parent)
+end
+local function isPress(i)
+return i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch
+end
+local function rescale()
+local v=workspace.CurrentCamera.ViewportSize
+local fit=math.min(1,(v.X-20)/640,(v.Y-20)/420)
+scale.Scale=fit*({Small=0.85,Normal=1,Large=1.15})[size]
+end
+function R:Notify(o)
+if not toasts then return end
+local f=box("TextLabel",{Size=UDim2.new(1,0,0,62),Text="",TextWrapped=true},toasts,"card")
+paint(function(t)f.TextColor3,f.Font,f.TextSize=t.text,pixel and Enum.Font.Arcade or Enum.Font.Gotham,12 end)
+f.Text=tostring(o.Title).."\n"..tostring(o.Content)
+task.delay(o.Duration or 5,function()f:Destroy()end)
+end
+function R:Destroy()
+for _,c in ipairs(conns)do c:Disconnect()end
+if gui then gui:Destroy()end
+end
+function R:CreateWindow(o)
+gui=mk("ScreenGui",{Name="Rayfield",ResetOnSpawn=false,DisplayOrder=50,ZIndexBehavior=Enum.ZIndexBehavior.Sibling},o.Parent)
+local main=box("Frame",{Name="Main",AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0.5,0.5),Size=UDim2.fromOffset(640,420),Active=true},gui,"bg",18)
+scale=mk("UIScale",{},main)
+rescale()
+toasts=mk("Frame",{BackgroundTransparency=1,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-10,0,10),Size=UDim2.fromOffset(250,400)},gui)
+list(toasts,6)
+local top=mk("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,44),Active=true},main)
+text("TextLabel",{Position=UDim2.fromOffset(14,0),Size=UDim2.fromOffset(90,44),Text="CAPRI",TextXAlignment=Enum.TextXAlignment.Left},top,"accent",18)
+local bar=mk("ScrollingFrame",{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(100,7),Size=UDim2.new(1,-144,0,30),
+ScrollBarThickness=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.X,ScrollingDirection=Enum.ScrollingDirection.X},top)
+list(bar,4,Enum.FillDirection.Horizontal)
+local close=text("TextButton",{Position=UDim2.new(1,-38,0,7),Size=UDim2.fromOffset(30,30),Text="X"},top,"text",14)
+close.MouseButton1Click:Connect(function()gui.Enabled=false R:Notify({Title="Capri",Content="Press K to bring the window back."})end)
+local hero=box("Frame",{Position=UDim2.fromOffset(10,48),Size=UDim2.new(1,-20,0,58)},main,"hero")
+local title=mk("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-120,0,24),TextColor3=Color3.new(1,1,1),TextXAlignment=Enum.TextXAlignment.Left,Text=""},hero)
+local sub=text("TextLabel",{Position=UDim2.fromOffset(14,33),Size=UDim2.new(1,-28,0,16),Text="",TextXAlignment=Enum.TextXAlignment.Left},hero,"alt",12)
+local clock=mk("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(1,-110,0,8),Size=UDim2.fromOffset(96,24),TextColor3=Color3.new(1,1,1),TextXAlignment=Enum.TextXAlignment.Right},hero)
+paint(function()
+local f=pixel and Enum.Font.Arcade or Enum.Font.GothamBold
+title.Font,clock.Font=f,f
+title.TextSize,clock.TextSize=20,16
+end)
+task.spawn(function()
+while gui.Parent do clock.Text=os.date("%H:%M")sub.Text="choom, what are we doing today?" task.wait(1)end
+end)
+local drag,from,start
+top.InputBegan:Connect(function(i)if isPress(i)then drag,from,start=true,i.Position,main.Position end end)
+conns[#conns+1]=UIS.InputChanged:Connect(function(i)
+if drag and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then
+local d=i.Position-from
+main.Position=start+UDim2.fromOffset(d.X,d.Y)
+end
+end)
+local sliding
+conns[#conns+1]=UIS.InputChanged:Connect(function(i)
+if sliding and(i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch)then sliding(i.Position.X)end
+end)
+conns[#conns+1]=UIS.InputEnded:Connect(function(i)if isPress(i)then drag,sliding=false,nil end end)
+conns[#conns+1]=UIS.InputBegan:Connect(function(i,gp)
+if not gp and i.KeyCode==Enum.KeyCode.K then gui.Enabled=not gui.Enabled end
+end)
+local W,current={},nil
+function W:CreateTab(name)
+local T={}
+local page=mk("ScrollingFrame",{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(10,114),Size=UDim2.new(1,-20,1,-124),
+CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollBarThickness=4,Visible=false},main)
+local cols,count={},{0,0}
+for i=1,2 do
+cols[i]=mk("Frame",{BackgroundTransparency=1,Position=UDim2.new((i-1)*0.5,(i-1)*4+2,0,2),Size=UDim2.new(0.5,-8,0,0),AutomaticSize=Enum.AutomaticSize.Y},page)
+list(cols[i],8)
+end
+local tab=text("TextButton",{Size=UDim2.fromOffset(#name*8+18,28),Text=name,AutoButtonColor=false},bar,"text",13)
+local corner=mk("UICorner",{},tab)
+paint(function(t)
+corner.CornerRadius=UDim.new(0,pixel and 0 or 10)
+tab.BackgroundColor3=t.accent
+tab.BackgroundTransparency=current==T and 0 or 1
+tab.TextColor3=current==T and Color3.new(1,1,1)or t.text
+end)
+local function open()
+if current then current.page.Visible=false end
+current,T.page=T,page
+page.Visible,title.Text=true,name
+repaint()
+end
+T.page=page
+tab.MouseButton1Click:Connect(open)
+local card,col
+local function newCard(label)
+col=count[1]<=count[2]and 1 or 2
+card=box("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y},cols[col],"card")
+list(card,6)
+mk("UIPadding",{PaddingTop=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)},card)
+text("TextLabel",{Size=UDim2.new(1,0,0,18),Text=label,TextXAlignment=Enum.TextXAlignment.Left},card,"accent",14)
+count[col]+=1
+end
+local function row(h,cls)
+if not card then newCard(name)end
+count[col]+=h/36
+return box(cls or"Frame",{Size=UDim2.new(1,0,0,h)},card,"row",8)
+end
+local function label(parent,str,w)
+return text("TextLabel",{Position=UDim2.fromOffset(8,0),Size=UDim2.new(1,-w,0,32),Text=str,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left},parent,"text",12)
+end
+function T:CreateSection(str)newCard(str)end
+function T:CreateParagraph(p)
+local f=row(56)
+label(f,p.Title.."\n"..p.Content,16).Size=UDim2.new(1,-16,1,0)
+end
+function T:CreateButton(p)
+local b=row(32,"TextButton")
+b.Text=""
+label(b,p.Name,30)
+text("TextLabel",{Position=UDim2.new(1,-24,0,0),Size=UDim2.fromOffset(18,32),Text=">"},b,"accent")
+b.MouseButton1Click:Connect(function()task.spawn(p.Callback)end)
+end
+function T:CreateToggle(p)
+local f=row(32)
+label(f,p.Name,54)
+local b=mk("TextButton",{Text="",AutoButtonColor=false,BorderSizePixel=0,Position=UDim2.new(1,-44,0,7),Size=UDim2.fromOffset(36,18)},f)
+local knob=mk("Frame",{BorderSizePixel=0,Size=UDim2.fromOffset(14,14),BackgroundColor3=Color3.new(1,1,1)},b)
+local r1,r2=mk("UICorner",{},b),mk("UICorner",{},knob)
+local E={CurrentValue=p.CurrentValue==true}
+local function show(t)
+t=t or THEMES[theme]
+b.BackgroundColor3=E.CurrentValue and t.accent or t.dim
+knob.Position=UDim2.fromOffset(E.CurrentValue and 20 or 2,2)
+r1.CornerRadius=UDim.new(pixel and 0 or 1,0)
+r2.CornerRadius=r1.CornerRadius
+end
+paint(show)
+function E:Set(v)E.CurrentValue=v show()task.spawn(p.Callback,v)end
+b.MouseButton1Click:Connect(function()E:Set(not E.CurrentValue)end)
+return E
+end
+function T:CreateSlider(p)
+local f=row(46)
+local l=label(f,p.Name,16)
+l.Size=UDim2.new(1,-16,0,26)
+local track=mk("TextButton",{Text="",AutoButtonColor=false,BorderSizePixel=0,Position=UDim2.fromOffset(8,30),Size=UDim2.new(1,-16,0,8)},f)
+local fill=mk("Frame",{BorderSizePixel=0},track)
+local lo,hi,step=p.Range[1],p.Range[2],p.Increment or 1
+local E={CurrentValue=p.CurrentValue or lo}
+local function show()
+local t=THEMES[theme]
+track.BackgroundColor3,fill.BackgroundColor3=t.dim,t.accent
+fill.Size=UDim2.fromScale(math.clamp((E.CurrentValue-lo)/(hi-lo),0,1),1)
+l.Text=p.Name..": "..E.CurrentValue..(p.Suffix or"")
+end
+paint(show)
+function E:Set(v)
+v=math.clamp(lo+math.floor((v-lo)/step+0.5)*step,lo,hi)
+if v==E.CurrentValue then return end
+E.CurrentValue=v show()task.spawn(p.Callback,v)
+end
+track.InputBegan:Connect(function(i)
+if not isPress(i)then return end
+sliding=function(x)E:Set(lo+(hi-lo)*math.clamp((x-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1))end
+sliding(i.Position.X)
+end)
+return E
+end
+function T:CreateDropdown(p)
+local b=row(32,"TextButton")
+b.Text=""
+local i=table.find(p.Options,p.CurrentOption[1])or 1
+local l=label(b,p.Name..": "..p.Options[i],16)
+local E={CurrentOption={p.Options[i]}}
+function E:Set(v)
+i=table.find(p.Options,v[1])or i
+E.CurrentOption={p.Options[i]}
+l.Text=p.Name..": "..p.Options[i]
+task.spawn(p.Callback,E.CurrentOption)
+end
+b.MouseButton1Click:Connect(function()E:Set({p.Options[i%#p.Options+1]})end)
+return E
+end
+if not current then open()end
+return T
+end
+function W:Appearance(tab)
+local function save()
+pcall(function()writefile("capri_look.txt",theme.."|"..tostring(pixel).."|"..size)end)
+repaint()
+rescale()
+end
+pcall(function()
+local a,b,c=readfile("capri_look.txt"):match("^([^|]+)|(%a+)|(%a+)")
+if THEMES[a]then theme,pixel,size=a,b=="true",c end
+end)
+tab:CreateSection("Window look")
+tab:CreateDropdown({Name="Colors",Options={"Capri","Frost","Neon Night"},CurrentOption={theme},Callback=function(v)theme=v[1]save()end})
+tab:CreateToggle({Name="Pixel style",CurrentValue=pixel,Callback=function(v)pixel=v save()end})
+tab:CreateDropdown({Name="Window size",Options={"Small","Normal","Large"},CurrentOption={size},Callback=function(v)size=v[1]save()end})
+repaint()
+rescale()
+end
+return W
+end
+return R
 end
 local function main()
-local Rayfield=loadRayfield()
-if not Rayfield then
-warn("[Capri] Could not load Rayfield (no HttpGet/loadstring in this executor, or the site is blocked).")
-toast("Capri","Could not load Rayfield. Your executor may block HttpGet/loadstring.")
-return
-end
+local Rayfield=makeUI()
 local X={}
 local RUN,conns={on=true},{}
 local function bind(signal,fn)
@@ -15154,6 +15387,7 @@ end
 X.C.introDone=true
 
 local Window=Rayfield:CreateWindow({
+Parent=espContainer.Parent,
 Name="Capri",
 Theme=(function()
 local t=makeTheme(Color3.fromRGB(99,102,241))
@@ -15191,20 +15425,6 @@ T[n]:CreateSection(n)
 T[n]:CreateParagraph({Title="Nothing here yet",Content="This tab is ready for your game's "..n.." features."})
 end
 X.C.buildTab(Window,ICON)
-do
-local ok,err=pcall(function()
-local gui=espContainer.Parent:FindFirstChild("Rayfield")or game:GetService("CoreGui"):FindFirstChild("Rayfield",true)
-if not gui then return end
-local function restyle(o)
-if o:IsA("UICorner")then o.CornerRadius=UDim.new(0,10)
-elseif o:IsA("TextLabel")or o:IsA("TextButton")or o:IsA("TextBox")then o.Font=Enum.Font.GothamMedium end
-end
-for _,o in ipairs(gui:GetDescendants())do pcall(restyle,o)end
-bind(gui.DescendantAdded,function(o)pcall(restyle,o)end)
-end)
-if not ok then warn("[Capri] skin: "..tostring(err))end
-end
-
 env.__CapriStop=function()
 RUN.on=false
 for _,c in ipairs(conns)do pcall(function()c:Disconnect()end)end
@@ -15468,6 +15688,7 @@ task.wait(300)
 end
 end)
 end
+Window:Appearance(T.Settings)
 end
 
 local ok,err=xpcall(main,debug.traceback)
