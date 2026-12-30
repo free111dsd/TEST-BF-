@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="9.9"
+local CAPRI_VERSION="10.0"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -307,7 +307,7 @@ local function remember(key,value)
 memory[key]=value
 if not pending then pending=true task.delay(0.5,store)end
 end
-local function track(key,fn)restorers[#restorers+1]={key=key,fn=fn}end
+local function onRestore(key,fn)restorers[#restorers+1]={key=key,fn=fn}end
 -- write now instead of waiting, so a reload cannot miss the last change
 function W:Save()store()end
 -- call once every control exists, because some toggles switch others
@@ -393,7 +393,7 @@ end
 paint(show)
 local key=name.."/"..p.Name
 function E:Set(v)E.CurrentValue=v show()remember(key,v)task.spawn(p.Callback,v)end
-track(key,function(v)if v~=E.CurrentValue then E:Set(v==true)end end)
+onRestore(key,function(v)if v~=E.CurrentValue then E:Set(v==true)end end)
 b.MouseButton1Click:Connect(function()E:Set(not E.CurrentValue)end)
 return E
 end
@@ -418,7 +418,7 @@ v=math.clamp(lo+math.floor((v-lo)/step+0.5)*step,lo,hi)
 if v==E.CurrentValue then return end
 E.CurrentValue=v show()remember(key,v)task.spawn(p.Callback,v)
 end
-track(key,function(v)E:Set(tonumber(v)or E.CurrentValue)end)
+onRestore(key,function(v)E:Set(tonumber(v)or E.CurrentValue)end)
 track.InputBegan:Connect(function(i)
 if not isPress(i)then return end
 sliding=function(x)E:Set(lo+(hi-lo)*math.clamp((x-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1))end
@@ -461,7 +461,7 @@ it.show()
 button.MouseButton1Click:Connect(function()set(it,not picked[it.value])end)
 items[#items+1]=it
 end
-track(name.."/"..p.Name,function(all)
+onRestore(name.."/"..p.Name,function(all)
 for _,it in ipairs(items)do
 if all[tostring(it.value)]then set(it,true)end
 end
@@ -511,7 +511,7 @@ l.Text=p.Name..": "..p.Options[i]
 remember(name.."/"..p.Name,p.Options[i])
 task.spawn(p.Callback,E.CurrentOption)
 end
-track(name.."/"..p.Name,function(v)if table.find(p.Options,v)then E:Set({v})end end)
+onRestore(name.."/"..p.Name,function(v)if table.find(p.Options,v)then E:Set({v})end end)
 b.MouseButton1Click:Connect(function()E:Set({p.Options[i%#p.Options+1]})end)
 return E
 end
