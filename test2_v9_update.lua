@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="9.2"
+local CAPRI_VERSION="9.3"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -15560,6 +15560,64 @@ waterOn=v
 if not v then dropPad()end
 end})
 PT:CreateToggle({Name="Infinite jump",CurrentValue=false,Callback=function(v)infJump=v end})
+do
+local on,trigger,maxDist=false,40,150
+local fleeing,threats,last=false,{},0
+local function scan()
+local me=player.Character
+local found={}
+local function add(m)
+if m==me or not m:IsA("Model")then return end
+local h=m:FindFirstChildOfClass("Humanoid")
+local r=m:FindFirstChild("HumanoidRootPart")
+if not(h and r and h.Health>0)then return end
+local pl=Players:GetPlayerFromCharacter(m)
+if pl and player.Team and pl.Team==player.Team then return end
+found[r]=true
+end
+for _,m in ipairs(workspace:GetChildren())do add(m)end
+for _,n in ipairs({"Enemies","Characters","Mobs","NPCs"})do
+local f=workspace:FindFirstChild(n)
+if f then for _,m in ipairs(f:GetChildren())do add(m)end end
+end
+threats=found
+end
+bind(RunService.Heartbeat,function(dt)
+if not on then fleeing=false return end
+local h=hum()
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not(h and root and h.Health>0 and h.MaxHealth>0)then fleeing=false return end
+local hp=h.Health/h.MaxHealth*100
+if hp<=trigger then
+if not fleeing then X.C.say("HP's low, choom! Backing you off!","worried",4)end
+fleeing=true
+elseif hp>=math.min(trigger+20,99)then
+fleeing=false
+end
+if not fleeing then return end
+if os.clock()-last>0.3 then last=os.clock()scan()end
+local near,best=nil,math.huge
+for r in pairs(threats)do
+if r.Parent then
+local d=(r.Position-root.Position).Magnitude
+if d<best then near,best=r,d end
+end
+end
+local missing=1-math.clamp(hp/100,0,1)
+local safe=40+(maxDist-40)*missing
+if not near or best>=safe then return end
+local away=(root.Position-near.Position)*Vector3.new(1,0,1)
+away=away.Magnitude>0.1 and away.Unit or-root.CFrame.LookVector
+local dir=(away+Vector3.new(0,0.5,0)).Unit
+local step=math.min((80+120*missing)*dt,safe-best)
+root.CFrame=root.CFrame+dir*step
+root.AssemblyLinearVelocity=Vector3.zero
+end)
+PT:CreateSection("Safety")
+PT:CreateToggle({Name="Retreat when low HP",CurrentValue=false,Callback=function(v)on=v end})
+PT:CreateSlider({Name="Retreat below HP",Range={10,90},Increment=5,Suffix="%",CurrentValue=40,Callback=function(v)trigger=v end})
+PT:CreateSlider({Name="Max safe distance",Range={60,300},Increment=10,Suffix=" studs",CurrentValue=150,Callback=function(v)maxDist=v end})
+end
 local oldStop=env.__CapriStop
 env.__CapriStop=function()
 speedOn,jumpOn,waterOn,infJump=false,false,false,false
