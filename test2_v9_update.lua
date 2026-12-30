@@ -400,7 +400,7 @@ b.Text=""
 local head=label(b,p.Name,30)
 local arrow=text("TextLabel",{Position=UDim2.new(1,-24,0,0),Size=UDim2.fromOffset(18,32),Text="v"},b,"accent")
 local search=row(32,"TextBox")
-search.Text,search.PlaceholderText,search.ClearTextOnFocus="","Search: bandit, pirate, 700",false
+search.Text,search.PlaceholderText,search.ClearTextOnFocus="",p.Placeholder or"Search: bandit, pirate, 700",false
 paint(function(t)search.TextColor3,search.Font,search.TextSize=t.text,Enum.Font.GothamMedium,13 end)
 local bulk=row(32)
 local holder=row(180,"ScrollingFrame")
@@ -15947,7 +15947,20 @@ local weapon,fast,faster="Melee",false,false
 local height,bring,bringRange,bringCount=15,false,60,3
 local counted=setmetatable({},{__mode="k"})
 local hitAll,hitRange=false,50
-local function farming()return RUN.on and(mode.level or mode.picked or mode.near)and not env.CapriPauseFarm end
+-- Observation Haki: Saber Expert questline, then buy it from the Instinct Teacher
+local obs={on=false,done=false,killed=false,tries=0,last=nil}
+local KEN_PRICE=750000
+local function stat(name)
+local data=player:FindFirstChild("Data")
+local v=data and data:FindFirstChild(name)
+return v and v.Value
+end
+local function obsActive()
+if not(obs.on and not obs.done and sea==1 and(stat("Level")or 0)>=300)then return false end
+-- boss is done but Beli is short: keep farming until there is enough
+return not(obs.killed and(stat("Beli")or 0)<KEN_PRICE)
+end
+local function farming()return RUN.on and(mode.level or mode.picked or mode.near or obsActive())and not env.CapriPauseFarm end
 local function equip()
 local char=player.Character
 local hum=char and char:FindFirstChildOfClass("Humanoid")
@@ -16029,7 +16042,7 @@ if clean(o.Name)==quest.enemy then quest.kills+=1 end
 end
 end
 end
-local function fight(m)
+local function fight(m,isQuest)
 local h=m:FindFirstChildOfClass("Humanoid")
 local anchor=m:GetPivot()
 local up=Vector3.new(0,height,0)
@@ -16041,7 +16054,7 @@ if m:IsDescendantOf(RS)or(start.Position-m:GetPivot().Position).Magnitude>height
 local started=os.clock()
 local checked,health=started,h.Health
 local seen={}
-while h.Health>0 and m.Parent and farming()and os.clock()-started<60 do
+while h.Health>0 and m.Parent and farming()and(isQuest or not obsActive())and os.clock()-started<60 do
 local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
 local me=char and char:FindFirstChildOfClass("Humanoid")
@@ -16063,7 +16076,124 @@ task.wait(faster and 0.1 or fast and 0.12 or 0.16)
 end
 tally(seen)
 end
+local function goTo(o)
+if not o then return false end
+return travel(o:GetPivot()*CFrame.new(0,4,0),farming)
+end
+local function mapPart(...)
+local o=workspace:FindFirstChild("Map")
+for _,n in ipairs({...})do
+if not o then return end
+o=o:FindFirstChild(n)
+end
+return o
+end
+local function findNpc(...)
+for _,folder in ipairs({workspace:FindFirstChild("NPCs"),RS:FindFirstChild("NPCs")})do
+for _,m in ipairs(folder and folder:GetChildren()or{})do
+local n=m.Name:lower()
+for _,word in ipairs({...})do
+if n:find(word,1,true)then return m end
+end
+end
+end
+end
+local function hold(name)
+local char=player.Character
+local hum=char and char:FindFirstChildOfClass("Humanoid")
+if not hum then return end
+local tool=char:FindFirstChild(name)or player.Backpack:FindFirstChild(name)
+if tool then hum:EquipTool(tool)task.wait(0.3)end
+return tool
+end
+local function progress()
+local ok,p=invoke("ProQuestProgress")
+if ok and type(p)=="table"then return p end
+end
+local function hunt(name)
+local m=findEnemy(function(n)return n==name end)
+if not m then return"Waiting for "..name.." to spawn"end
+if m:IsA("BasePart")then travel(m.CFrame*CFrame.new(0,25,0),farming)task.wait(1)return"Waiting for "..name.." to spawn"end
+return fight(m,true)or("Fighting "..name)
+end
+local function endObs(msg)
+obs.done=true
+if obs.toggle then obs.toggle:Set(false)end
+return msg
+end
+local function buyKen()
+local npc=findNpc("instinct","lord of destruction")
+if npc then
+if not goTo(npc)then return"Going to the Instinct Teacher"end
+else
+invoke("requestEntrance",Vector3.new(-7894.62,5547.14,-380.29))
+task.wait(1)
+end
+local before=stat("Beli")or 0
+local ok=invoke("KenTalk","Buy")
+task.wait(1)
+if ok and(stat("Beli")or before)<=before-KEN_PRICE then return endObs("You got Observation Haki. Back to normal")end
+return endObs("Observation Haki was not sold. You may already own it, or a requirement is missing")
+end
+local function obsStep()
+local p=progress()
+if not p then return endObs("Could not read the Saber quest here")end
+if p.KilledShanks then
+obs.killed=true
+if(stat("Beli")or 0)<KEN_PRICE then return"Saber Expert is done. Farming until you have 750000 Beli"end
+return buyKen()
+end
+if p.UsedRelic then return hunt("Saber Expert")end
+local plates=true
+for i=1,5 do
+if not(p.Plates and p.Plates[i])then plates=false end
+end
+local stage=not plates and"plates"or not p.UsedTorch and"torch"or not p.UsedCup and"cup"
+or not p.TalkedSon and"son"or not p.KilledMob and"mob"or"relic"
+if stage=="mob"then return hunt("Mob Leader")end
+-- stop if the same step keeps failing, so farming is not stuck forever
+if stage~=obs.last then obs.last,obs.tries=stage,0 end
+obs.tries+=1
+if obs.tries>6 then return endObs("Stuck on the Saber quest step: "..stage..". Do it by hand, then turn this on again")end
+if stage=="plates"then
+goTo(mapPart("Jungle"))
+for i=1,5 do
+local plate=mapPart("Jungle","QuestPlates","Plate"..i,"Button")
+if plate then goTo(plate)end
+invoke("ProQuestProgress","Plate",i)
+task.wait(0.5)
+end
+elseif stage=="torch"then
+goTo(mapPart("Jungle","Torch")or mapPart("Jungle"))
+invoke("ProQuestProgress","GetTorch")
+task.wait(0.5)
+hold("Torch")
+goTo(mapPart("Desert","Burn")or mapPart("Desert"))
+invoke("ProQuestProgress","DestroyTorch")
+elseif stage=="cup"then
+goTo(mapPart("Desert","Cup")or mapPart("Desert"))
+invoke("ProQuestProgress","GetCup")
+task.wait(0.5)
+local cup=hold("Cup")
+if cup then invoke("ProQuestProgress","FillCup",cup)task.wait(0.5)end
+goTo(findNpc("sick man"))
+invoke("ProQuestProgress","SickMan")
+elseif stage=="son"then
+goTo(findNpc("rich man"))
+invoke("ProQuestProgress","RichSon")
+else
+goTo(findNpc("rich man"))
+invoke("ProQuestProgress","RichSon")
+task.wait(0.5)
+hold("Relic")
+goTo(mapPart("Jungle","Final")or mapPart("Jungle"))
+invoke("ProQuestProgress","PlaceRelic")
+end
+task.wait(1)
+return"Saber quest: "..stage
+end
 local function step()
+if obsActive()then return obsStep()end
 local want
 if mode.level then
 local q=bestQuest()
@@ -16103,8 +16233,15 @@ end
 FT:CreateMultiSearch({Name="Enemy list",Options=options,Callback=function(n,v)chosen[n]=v or nil end})
 FT:CreateSection("Attack")
 FT:CreateDropdown({Name="Weapon",Options={"Melee","Sword"},CurrentOption={"Melee"},Callback=function(v)weapon=v[1]end})
-FT:CreateToggle({Name="Slightly faster attack",CurrentValue=false,Callback=function(v)fast=v end})
-FT:CreateToggle({Name="Slightly+ faster attack",CurrentValue=false,Callback=function(v)faster=v end})
+local slight,plus
+slight=FT:CreateToggle({Name="Slightly faster attack",CurrentValue=false,Callback=function(v)
+fast=v
+if v and plus.CurrentValue then plus:Set(false)end
+end})
+plus=FT:CreateToggle({Name="Slightly+ faster attack",CurrentValue=false,Callback=function(v)
+faster=v
+if v and slight.CurrentValue then slight:Set(false)end
+end})
 FT:CreateSlider({Name="Farm height (higher = safer)",Range={8,40},Increment=1,CurrentValue=15,Callback=function(v)height=v end})
 FT:CreateToggle({Name="Hit all nearby enemies",CurrentValue=false,Callback=function(v)hitAll=v end})
 FT:CreateSlider({Name="Hit range",Range={10,60},Increment=5,CurrentValue=50,Callback=function(v)hitRange=v end})
@@ -16125,6 +16262,158 @@ end
 task.wait(0.3)
 end
 end)
+do
+local STATS={"Melee","Defense","Sword","Gun","Fruit"}
+local picked,auto={},false
+-- split the unused stat points evenly between the ticked stats
+local function addPoints()
+local data=player:FindFirstChild("Data")
+local points=data and data:FindFirstChild("Points")
+if not points then return"Could not read your stat points"end
+local list={}
+for _,n in ipairs(STATS)do
+if picked[n]then list[#list+1]=n end
+end
+if#list==0 then return"Tick at least one stat"end
+local left=points.Value
+if left<1 then return"No stat points to add"end
+for i,n in ipairs(list)do
+local share=math.ceil(left/(#list-i+1))
+if share<1 then break end
+local ok=invoke("AddPoint",n=="Fruit"and"Demon Fruit"or n,share)
+if not ok then return"Could not add points here"end
+left-=share
+end
+end
+local options={}
+for _,n in ipairs(STATS)do options[#options+1]={Value=n,Text=n}end
+T.Player:CreateSection("Stats")
+T.Player:CreateMultiSearch({Name="Stats to upgrade",Placeholder="Search: melee, sword",Options=options,Callback=function(n,v)picked[n]=v or nil end})
+T.Player:CreateToggle({Name="Auto add stat points",CurrentValue=false,Callback=function(v)auto=v end})
+T.Player:CreateButton({Name="Add points now",Callback=function()
+Rayfield:Notify({Title="Stats",Content=addPoints()or"Stat points added",Duration=5})
+end})
+task.spawn(function()
+local last
+while RUN.on do
+if auto then
+local msg=addPoints()
+if msg and msg~=last and msg~="No stat points to add"then
+Rayfield:Notify({Title="Stats",Content=msg,Duration=5})
+end
+last=msg
+end
+task.wait(1)
+end
+end)
+end
+do
+local Tags=game:GetService("CollectionService")
+local ABILITIES={
+{name="Aura (Haki)",price=25000,level=0,tag="Buso",args={"BuyHaki","Buso"}},
+{name="Sky Jump",price=10000,level=0,tag="Geppo",args={"BuyHaki","Geppo"}},
+}
+local function stat(name)
+local data=player:FindFirstChild("Data")
+local v=data and data:FindFirstChild(name)
+return v and v.Value
+end
+local function owned(a)
+return a.done or(a.tag~=nil and player.Character~=nil and Tags:HasTag(player.Character,a.tag))
+end
+local function try(a)
+if owned(a)then return"You already have "..a.name end
+local beli,level=stat("Beli"),stat("Level")
+if not(beli and level)then return"Could not read your level and Beli"end
+if level<a.level then return a.name.." needs level "..a.level end
+if beli<a.price then return a.name.." needs "..a.price.." Beli"end
+local ok=invoke(unpack(a.args))
+if not ok then return"Could not buy "..a.name.." here"end
+task.wait(1)
+-- only count it as bought if the game actually took the money or gave the ability
+if(stat("Beli")or beli)<=beli-a.price then a.done=true end
+if owned(a)then return"You got "..a.name end
+return a.name.." was not given. Check: "..(a.note or"that you meet its requirements")
+end
+T.Farm:CreateSection("Abilities")
+for _,a in ipairs(ABILITIES)do
+T.Farm:CreateToggle({Name="Auto get "..a.name,CurrentValue=false,Callback=function(v)a.auto=v a.last=nil end})
+end
+local warned=false
+obs.toggle=T.Farm:CreateToggle({Name="Auto get Observation Haki",CurrentValue=false,Callback=function(v)
+obs.on=v
+if not v then return end
+obs.done,obs.tries,obs.last,warned=false,0,nil,false
+if sea~=1 then
+Rayfield:Notify({Title="Observation",Content="The Saber quest is in the First Sea",Duration=6})
+end
+end})
+task.spawn(function()
+while RUN.on do
+if obs.on and not warned and(stat("Level")or 0)<300 then
+warned=true
+Rayfield:Notify({Title="Observation",Content="Waiting until you reach level 300",Duration=6})
+end
+for _,a in ipairs(ABILITIES)do
+if a.auto and not owned(a)and os.clock()>=(a.again or 0)then
+local msg=try(a)
+a.again=os.clock()+15
+if msg~=a.last then
+a.last=msg
+Rayfield:Notify({Title="Abilities",Content=msg,Duration=6})
+end
+end
+end
+task.wait(2)
+end
+end)
+end
+do
+local function item(name,price,...)return{name=name,price=price,args={...}}end
+local function weapon(name,price)return item(name,price,"BuyItem",name)end
+local SHOP={
+{
+{"Swords",{weapon("Katana","1,000"),weapon("Cutlass","1,000"),weapon("Dual Katana","12,000"),weapon("Iron Mace","25,000"),
+weapon("Triple Katana","60,000"),weapon("Pipe","100,000"),weapon("Dual-Headed Blade","400,000"),weapon("Soul Cane","750,000"),weapon("Bisento","1,000,000+")}},
+{"Guns",{weapon("Slingshot","5,000"),weapon("Musket","8,000"),weapon("Flintlock","10,500"),weapon("Refined Slingshot","30,000"),
+weapon("Refined Flintlock","65,000"),weapon("Cannon","100,000")}},
+{"Fighting styles",{item("Black Leg","150,000","BuyBlackLeg"),item("Electro","500,000","BuyElectro"),item("Fishman Karate","750,000","BuyFishmanKarate")}},
+{"Accessories",{weapon("Black Cape","50,000"),weapon("Swordsman Hat","150,000"),weapon("Tomoe Ring","500,000")}},
+},
+{
+{"Swords",{item("Legendary sword 1","2,000,000","LegendarySwordDealer","1"),item("Legendary sword 2","2,000,000","LegendarySwordDealer","2"),
+item("Legendary sword 3","2,000,000","LegendarySwordDealer","3")}},
+{"Fighting styles",{item("Superhuman","3,000,000","BuySuperhuman"),item("Death Step","Beli + Fragments","BuyDeathStep"),
+item("Sharkman Karate","Beli + Fragments","BuySharkmanKarate"),item("Dragon Claw","Fragments","BlackbeardReward","DragonClaw","2")}},
+{"Extras",{item("Random Aura color","Fragments","ColorsDealer","2")}},
+},
+{
+{"Fighting styles",{item("Electric Claw","Beli + Fragments","BuyElectricClaw"),item("Dragon Talon","Beli + Fragments","BuyDragonTalon"),
+item("Godhuman","Beli + Fragments","BuyGodhuman")}},
+{"Extras",{item("Random Aura color","Fragments","ColorsDealer","2")}},
+},
+}
+local function buy(it)
+local beli,frags=stat("Beli"),stat("Fragments")
+local ok=invoke(unpack(it.args))
+if not ok then return"Could not reach the shop here"end
+task.wait(1)
+if stat("Beli")~=beli or stat("Fragments")~=frags then return"Bought "..it.name end
+return"Nothing was spent. You may own it already, not meet its requirements, or it is not on sale"
+end
+for s=1,3 do
+if not sea or sea==s then
+for _,group in ipairs(SHOP[s])do
+T.SHOP:CreateSection(group[1].." (Sea "..s..")")
+for _,it in ipairs(group[2])do
+T.SHOP:CreateButton({Name=it.name.." - "..it.price,Callback=function()
+Rayfield:Notify({Title="Shop",Content=buy(it),Duration=5})
+end})
+end
+end
+end
+end
+end
 end)()
 X.C.buildTab(Window,ICON)
 env.__CapriStop=function()
