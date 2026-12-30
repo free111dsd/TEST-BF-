@@ -16217,6 +16217,8 @@ swing:FireServer((fast or faster)and 0 or 0.1)
 hit:FireServer(list[1][2],list)
 return
 end
+-- gift farming stays silent: never click the screen
+if event.smash then tool:Activate()return end
 m1(tool)
 end
 local function tally(seen)
@@ -16234,13 +16236,6 @@ local function pace(due)
 due=math.max(due+attackGap(),os.clock())
 task.wait(due-os.clock())
 return due
-end
--- clicking holds the button for 0.1 s, so it must not stall the attack loop
-local clicking=false
-local function sideClick(tool)
-if clicking then return end
-clicking=true
-task.spawn(function()pcall(m1,tool)clicking=false end)
 end
 local function fight(m,isQuest)
 local h=m:FindFirstChildOfClass("Humanoid")
@@ -16269,7 +16264,7 @@ if not tool then return"No "..weapon.." found in your backpack"end
 local list=gather(m,anchor)
 for _,e in ipairs(list)do seen[e[1]]=e[1]:FindFirstChildOfClass("Humanoid")end
 strike(tool,list)
-if event.smash then sideClick(tool)end
+if event.smash then tool:Activate()end
 tally(seen)
 if os.clock()-checked>4 then
 if h.Health>=health then return"Hits are not landing. Try a lower farm height"end
@@ -16606,7 +16601,7 @@ if not tool then return"No "..weapon.." found in your backpack"end
 root.CFrame=CFrame.lookAt(spot,center)
 root.AssemblyLinearVelocity=Vector3.zero
 strike(tool,{{gift,part}})
-sideClick(tool)
+tool:Activate()
 due=pace(due)
 end
 -- give the mobs a moment to spawn before moving to the next gift
