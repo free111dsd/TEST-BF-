@@ -15486,12 +15486,75 @@ end
 end
 
 local T={}
-for _,n in ipairs({"Farm","Events","Raids","Sea","Player","Settings"})do
+for _,n in ipairs({"Farm","Events","Raids","Sea","Player","SHOP","Settings"})do
 T[n]=Window:CreateTab(n,ICON)
 end
 for _,n in ipairs({"Farm","Events","Raids","Sea"})do
 T[n]:CreateSection(n)
 T[n]:CreateParagraph({Title="Nothing here yet",Content="This tab is ready for your game's "..n.." features."})
+end
+do
+local ST=T.SHOP
+local function invoke(...)
+local rem=game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+local comm=rem and rem:FindFirstChild("CommF_")
+if not comm then return false,"Gacha remote not found. Is this Blox Fruits?" end
+return pcall(comm.InvokeServer,comm,...)
+end
+local function strings(data,out,depth)
+if type(data)~="table"or depth>4 then return out end
+for k,v in pairs(data)do
+if type(k)=="string"then out[#out+1]=k end
+if type(v)=="string"then out[#out+1]=v else strings(v,out,depth+1)end
+end
+return out
+end
+local function findBanner(data)
+local all=strings(data,{},1)
+for _,word in ipairs({"festive","winter","christmas","xmas"})do
+for _,x in ipairs(all)do
+if x:lower():find(word)then return x end
+end
+end
+end
+local function spin(festive)
+if not festive then return invoke("Cousin","Buy")end
+local ok,data=invoke("Cousin","DLCBoxData")
+if not ok then return false,data end
+local name=findBanner(data)
+if not name then return false,"Festive Gacha banner not found." end
+return invoke("Cousin",name)
+end
+local function auto(label,festive)
+local on,id,last=false,0,nil
+ST:CreateToggle({Name=label,CurrentValue=false,Callback=function(v)
+on=v
+id+=1
+local mine=id
+last=nil
+while on and mine==id and RUN.on do
+local ok,res=spin(festive)
+local msg=(ok and"Game replied: "or"Failed: ")..tostring(res)
+if msg~=last and on and mine==id then
+last=msg
+Rayfield:Notify({Title=label,Content=msg,Duration=6})
+end
+task.wait(60)
+end
+end})
+end
+ST:CreateSection("Fruit Gacha")
+auto("Auto Gacha",false)
+auto("Auto Festive Gacha",true)
+ST:CreateButton({Name="Check Zioles categories",Callback=function()
+local ok,data=invoke("Cousin","DLCBoxData")
+local text=ok and table.concat(strings(data,{},1),", ")or tostring(data)
+if ok and text==""then text="No categories returned: "..tostring(data)end
+pcall(function()if setclipboard then setclipboard(text)end end)
+print("[Capri] gacha data: "..text)
+Rayfield:Notify({Title="Zioles",Content=text:sub(1,140),Duration=10})
+end})
+ST:CreateParagraph({Title="Cooldowns",Content="The game still applies its cooldown and price."})
 end
 X.C.buildTab(Window,ICON)
 env.__CapriStop=function()
