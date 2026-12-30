@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.12"
+local CAPRI_VERSION="11.13"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -15797,17 +15797,18 @@ local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
 if not root then return false end
 -- First Sea: Underwater City is only reached through the whirlpool, so go there and teleport
-local below=goal.Position.X>50000
-if below~=(root.Position.X>50000)and middleTown()then
+local function inCity(p)return(p-Vector3.new(61163.85,11.68,1819.78)).Magnitude<4000 end
+local below=inCity(goal.Position)
+if below~=inCity(root.Position)and middleTown()then
 local pool=Vector3.new(3864.69,6.74,-1926.21) -- surface, at the whirlpool
 local city=Vector3.new(61163.85,11.68,1819.78) -- inside Underwater City
 if below and not travel(CFrame.new(pool),alive)then return false end
 if not alive()then return false end
 invoke("requestEntrance",below and city or pool)
 local untilTime=os.clock()+5
-repeat task.wait(0.2)until not root.Parent or(root.Position.X>50000)==below or os.clock()>untilTime
+repeat task.wait(0.2)until not root.Parent or inCity(root.Position)==below or os.clock()>untilTime
 -- if the teleport did not happen, stop here instead of flying the long way
-if not root.Parent or(root.Position.X>50000)~=below then task.wait(1)return false end
+if not root.Parent or inCity(root.Position)~=below then task.wait(1)return false end
 task.wait(1)
 end
 local d=(goal.Position-root.Position).Magnitude
@@ -16285,8 +16286,8 @@ if not(obs.on and not obs.done and sea==1 and(stat("Level")or 0)>=300)then retur
 -- boss is done but Beli is short: keep farming until there is enough
 return not(obs.killed and(stat("Beli")or 0)<KEN_PRICE)
 end
-local event={smash=false,deliver=false}
-local function farming()return RUN.on and(mode.level or mode.picked or mode.near or event.smash or event.deliver or obsActive())and not env.CapriPauseFarm end
+local event={smash=false,deliver=false,krampus=false}
+local function farming()return RUN.on and(mode.level or mode.picked or mode.near or event.smash or event.deliver or event.krampus or obsActive())and not env.CapriPauseFarm end
 local function equip()
 local char=player.Character
 local hum=char and char:FindFirstChildOfClass("Humanoid")
@@ -16707,17 +16708,7 @@ if batch~=delivery.batch then
 delivery.batch,delivery.taken,delivery.tries=batch,false,0
 table.clear(visited)
 end
-local santa=findNpc("santa")
-if not delivery.taken then
-if not santa then return"Go to Christmas Island first (present icon on your compass)"end
-if not goTo(santa)then return"Going to Santa"end
-talk(santa)
-task.wait(1)
-press({"deliver"})
-task.wait(1)
-delivery.taken=true
-return"Asked Santa for gifts"
-end
+if delivery.done==batch then return"All gifts delivered. Waiting for the next batch"end
 local chimneys=search({"chimney"})
 if#chimneys==0 then return"No chimneys found. Use Scan event objects and send the list"end
 local active={}
@@ -16725,12 +16716,18 @@ for _,c in ipairs(chimneys)do
 if marked(c)then active[#active+1]=c end
 end
 local target=nearest(#active>0 and active or chimneys,visited)
-if not target then return"Delivery round done. Waiting for Santa's next batch"end
+if not target then
+if#chimneys>0 then table.clear(visited)end
+task.wait(5)
+return"Checking the chimneys again"
+end
 local top=target:GetPivot()
 if not travel(CFrame.new(top.Position+Vector3.new(0,14,0)),farming)then return end
 travel(CFrame.new(top.Position),farming)
 use(target)
 task.wait(1.5)
+if delivery.says({"delivered all your"})then delivery.done=batch return"All gifts delivered. Waiting for the next batch"end
+if not delivery.says({"nobody's home"})then delivery.house(top.Position)end
 visited[target]=true
 end
 local humanoids=setmetatable({},{__mode="k"})
@@ -16752,6 +16749,214 @@ return best
 end
 local function giftMob()
 return closest(function(m,h)return isElf(m.Name)or isElf(h.DisplayName)end,150)
+end
+-- Christmas houses and Krampus
+function delivery.says(words)
+local pg=player:FindFirstChildOfClass("PlayerGui")
+for _,o in ipairs(pg and pg:GetDescendants()or{})do
+if(o:IsA("TextLabel")or o:IsA("TextButton"))and shown(o)then
+local l=o.Text:lower()
+for _,w in ipairs(words)do
+if l:find(w,1,true)then return true end
+end
+end
+end
+return false
+end
+function delivery.hostile(m)
+local folder=workspace:FindFirstChild("Enemies")
+if folder and m:IsDescendantOf(folder)then return true end
+local h=m:FindFirstChildOfClass("Humanoid")
+local n=(m.Name.." "..(h and h.DisplayName or"")):lower()
+for _,w in ipairs({"lv.","bandit","shipment guard","striking","pumpkin","snow monster"})do
+if n:find(w,1,true)then return true end
+end
+return false
+end
+function delivery.near(words,range)
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not root then return end
+local o=nearest(search(words),{})
+if o and(o:GetPivot().Position-root.Position).Magnitude<=range then return o end
+end
+function delivery.prompts(range)
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not(root and fireproximityprompt)then return end
+for _,o in ipairs(workspace:GetDescendants())do
+if o:IsA("ProximityPrompt")and o.Enabled and o.Parent and o.Parent:IsA("BasePart")and(o.Parent.Position-root.Position).Magnitude<=range then
+fireproximityprompt(o)
+end
+end
+end
+function delivery.interact(o)
+if o then
+if not travel(o:GetPivot()*CFrame.new(0,0,-4),farming)then return end
+use(o)
+talk(o)
+end
+delivery.prompts(20)
+for _=1,4 do
+task.wait(0.8)
+press({"special delivery","hand over","deliver","give","interact"})
+end
+end
+function delivery.cannon(cannon)
+if not travel(cannon:GetPivot()*CFrame.new(0,3,4),farming)then return end
+use(cannon)
+task.wait(1)
+local target=delivery.near({"target","redx","red x","snowglobe","snow globe"},200)
+for _=1,3 do
+if not event.deliver then return end
+use(cannon)
+if target then
+local cam=workspace.CurrentCamera
+cam.CFrame=CFrame.lookAt(cam.CFrame.Position,target:GetPivot().Position)
+task.wait(0.2)
+local v=cam:WorldToViewportPoint(target:GetPivot().Position)
+click(v.X,v.Y)
+use(target)
+end
+task.wait(1.5)
+end
+task.wait(5) -- cutscene
+end
+function delivery.clear(mob)
+local old=height
+height=math.min(height,8) -- houses have low ceilings
+local msg=fight(mob,true)
+height=old
+return msg
+end
+function delivery.resident()
+return closest(function(m)return not delivery.hostile(m)end,90)
+end
+-- chains, vases and logs: the houses that need more than talking
+function delivery.special(name,npc,state)
+if name:find("mygame",1,true)and npc then
+-- stay above the red floor hazards while the chains attack
+local till=os.clock()+4
+while os.clock()<till and event.deliver do
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not root then return end
+root.CFrame=CFrame.new(npc:GetPivot().Position+Vector3.new(0,16,0))
+root.AssemblyLinearVelocity=Vector3.zero
+task.wait()
+end
+elseif name:find("inspector",1,true)and delivery.says({"wanted"})then
+local button=delivery.near({"button"},250)
+if button and travel(button:GetPivot()*CFrame.new(0,3,0),farming)then use(button)state.last=os.clock()end
+elseif name:find("rich",1,true)and delivery.says({"sock"})and not state.vase then
+local vase=delivery.near({"vase"},120)
+if not vase then return end
+state.vase=true
+if not travel(vase:GetPivot()*CFrame.new(0,0,3),farming)then return end
+local part=vase:IsA("BasePart")and vase or vase:FindFirstChildWhichIsA("BasePart",true)
+local tool=equip()
+if tool and part then
+for _=1,4 do
+strike(tool,{{vase,part}})
+realClick(tool)
+task.wait(0.3)
+end
+end
+local throne=delivery.near({"throne"},150)
+if throne and travel(throne:GetPivot()*CFrame.new(0,3,0),farming)then use(throne)end
+end
+end
+function delivery.house(entry)
+task.wait(1.5) -- landing
+local function health()
+local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+return h and h.Health or 0
+end
+local started,full=os.clock(),health()
+local state={last=os.clock()}
+local angry,snow,shot,paid,talks,talked=false,false,false,false,0,0
+local hadCandy=delivery.says({"obtained candy"})
+local npc,name=nil,""
+while event.deliver and farming()and health()>0 and os.clock()-started<240 do
+if delivery.says({"nobody's home","delivered all your"})then break end
+local candy=delivery.says({"obtained candy"})
+if candy and not hadCandy then paid=true end
+hadCandy=candy
+if not npc or not npc.Parent then
+npc=delivery.resident()
+if npc then name=npc.Name:lower()end
+end
+if delivery.says({"melt","cousin"})then snow,angry=true,true end
+if health()<full-20 and not name:find("mygame",1,true)then angry=true end
+local mob=closest(delivery.hostile,90)
+if not mob and snow then
+mob=closest(function(m)return m.Name:lower():find("snow",1,true)~=nil and m~=npc end,90)
+end
+if not mob and angry then mob=closest(function()return true end,60)end
+if mob then
+local msg=delivery.clear(mob)
+if msg then angry=false end
+state.last=os.clock()
+task.wait(0.3)
+elseif(paid or delivery.says({"all done","head back up"}))and os.clock()-state.last>3 then
+break
+elseif not shot and delivery.near({"cannon"},150)then
+-- talk first, then 3 shots at the red X, then talk again after the cutscene
+delivery.interact(delivery.resident())
+shot=true
+delivery.cannon(delivery.near({"cannon"},150))
+talks,talked,state.last=0,0,os.clock()
+elseif talks<3 and os.clock()-talked>12 then
+talks+=1
+delivery.interact(delivery.resident()or delivery.near({"mygame"},90))
+talked,state.last=os.clock(),os.clock()
+else
+delivery.special(name,npc,state)
+-- nothing has happened for a long while: give up on this house
+if talks>=3 and os.clock()-state.last>45 then break end
+task.wait(0.4)
+end
+end
+if not event.deliver or health()<=0 then return end
+-- leave through the fireplace
+local out=delivery.near({"fireplace"},150)or delivery.near({"chimney"},120)
+if out then
+if travel(out:GetPivot(),farming)then use(out)end
+task.wait(2)
+else
+travel(CFrame.new(entry+Vector3.new(0,14,0)),farming)
+end
+end
+function delivery.portal()
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not root then return end
+local portal=delivery.near({"krampus"},250)
+if portal and portal:FindFirstChildOfClass("Humanoid")then portal=nil end
+if not portal then
+local tree=findNpc("tree elf")
+local o=nearest(search({"portal"}),{})
+if tree and o and(o:GetPivot().Position-tree:GetPivot().Position).Magnitude<=150 then portal=o end
+end
+if not portal or not travel(portal:GetPivot(),farming)then return false end
+use(portal)
+task.wait(5) -- cutscene
+return true
+end
+function delivery.krampus()
+local boss=closest(function(m)return m.Name:lower():find("krampus",1,true)~=nil and delivery.hostile(m)end,5000)
+if boss then return fight(boss,true)or"Fighting Krampus"end
+-- a portal someone already opened is free to use
+if delivery.portal()then return"Entered the portal. Looking for Krampus"end
+local elf=findNpc("tree elf")
+if not elf then return"Go to Christmas Island first (present icon on your compass)"end
+if not goTo(elf)then return"Going to the Tree Elf"end
+talk(elf)
+for _=1,3 do
+task.wait(0.8)
+press({"decorate","give","portal"})
+end
+task.wait(6) -- tree decorating
+if delivery.portal()then return"Entered the portal. Looking for Krampus"end
+local waited=os.clock()
+while event.krampus and os.clock()-waited<30 do task.wait(0.5)end
+return"No Krampus portal. You need 10 Stockings and 30 Ornaments"
 end
 local function box(o)
 if o:IsA("BasePart")then return o.CFrame,o.Size end
@@ -16877,6 +17082,7 @@ local function step()
 if obsActive()then return obsStep()end
 if event.deliver then return deliverStep()end
 if event.smash then return smashStep()end
+if event.krampus then return delivery.krampus()end
 local want
 if mode.level then
 local msg=nextSea()
@@ -17144,16 +17350,25 @@ local deliver,smash
 deliver=ET:CreateToggle({Name="Auto Deliver gifts",CurrentValue=false,Callback=function(v)
 event.deliver=v
 if v then
-delivery.batch=0
+delivery.batch,delivery.done=0,nil
 if smash.CurrentValue then smash:Set(false)end
+if delivery.krampusToggle.CurrentValue then delivery.krampusToggle:Set(false)end
 end
 end})
-smash=ET:CreateToggle({Name="Auto break gifts + elves",CurrentValue=false,Callback=function(v)
+smash=ET:CreateToggle({Name="Auto break gifts",CurrentValue=false,Callback=function(v)
 event.smash=v
 if v then
 table.clear(skip)
 table.clear(dead)
 if deliver.CurrentValue then deliver:Set(false)end
+if delivery.krampusToggle.CurrentValue then delivery.krampusToggle:Set(false)end
+end
+end})
+delivery.krampusToggle=ET:CreateToggle({Name="Auto Krampus",CurrentValue=false,Callback=function(v)
+event.krampus=v
+if v then
+if deliver.CurrentValue then deliver:Set(false)end
+if smash.CurrentValue then smash:Set(false)end
 end
 end})
 ET:CreateButton({Name="Scan event objects",Callback=function()
