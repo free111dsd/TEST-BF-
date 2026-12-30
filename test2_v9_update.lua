@@ -1,4 +1,4 @@
-if not game:IsLoaded()then game.Loaded:Wait()end print("[Capri] CLEAN COPY loaded")
+if not game:IsLoaded()then game.Loaded:Wait()end
 local CAPRI_VERSION="9.8"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
@@ -15816,9 +15816,7 @@ local char=player.Character
 local hum=char and char:FindFirstChildOfClass("Humanoid")
 if not hum then return end
 local held=char:FindFirstChildOfClass("Tool")
-if held and held.ToolTip == kind then
-return held
-end
+if held and held.ToolTip==kind then return held end
 for _,t in ipairs(player.Backpack:GetChildren())do
 if t:IsA("Tool")and t.ToolTip==kind then hum:EquipTool(t)return t end
 end
@@ -16258,12 +16256,7 @@ busy=true
 local ver=((fetch(VERSION_URL.."?t="..os.time()) or fetch(VERSION_URL))or""):match("^%s*v?([%d%.]+)%s*$")
 if ver and newer(ver,CAPRI_VERSION)then
 local src=(fetch(SCRIPT_URL.."?t="..os.time()) or fetch(SCRIPT_URL))
-local fn,why=nil,"download failed"
-if src then
-local problem
-fn,problem=loadstring(src)
-why=fn and "" or("compile error: "..tostring(problem))
-end
+local fn=src and loadstring(src)
 if fn then
 while RUN.on and(C.playing or C.mini or C.searching)do task.wait(2)end
 if not RUN.on then return end
@@ -16280,9 +16273,7 @@ local ok,err=pcall(fn)
 if not ok then warn("[Capri] update: "..tostring(err))pcall(function()gui:Destroy()end)end
 end)
 return
-elseif manual then
-warn("[Capri] update v"..ver.." failed: "..why)
-note("v"..ver.." failed: "..why:sub(1,120))
+elseif manual then note("Found v"..ver..", but it could not be downloaded or loaded.")
 end
 elseif manual then note(ver and("GitHub has v"..ver..", you have v"..CAPRI_VERSION..". No newer patch.")or"Could not read the version file.")
 end
