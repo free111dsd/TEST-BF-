@@ -16258,7 +16258,12 @@ busy=true
 local ver=((fetch(VERSION_URL.."?t="..os.time()) or fetch(VERSION_URL))or""):match("^%s*v?([%d%.]+)%s*$")
 if ver and newer(ver,CAPRI_VERSION)then
 local src=(fetch(SCRIPT_URL.."?t="..os.time()) or fetch(SCRIPT_URL))
-local fn=src and loadstring(src)
+local fn,why=nil,"download failed"
+if src then
+local problem
+fn,problem=loadstring(src)
+why=fn and "" or("compile error: "..tostring(problem))
+end
 if fn then
 while RUN.on and(C.playing or C.mini or C.searching)do task.wait(2)end
 if not RUN.on then return end
@@ -16275,7 +16280,9 @@ local ok,err=pcall(fn)
 if not ok then warn("[Capri] update: "..tostring(err))pcall(function()gui:Destroy()end)end
 end)
 return
-elseif manual then note("Found v"..ver..", but it could not be downloaded or loaded.")
+elseif manual then
+warn("[Capri] update v"..ver.." failed: "..why)
+note("v"..ver.." failed: "..why:sub(1,120))
 end
 elseif manual then note(ver and("GitHub has v"..ver..", you have v"..CAPRI_VERSION..". No newer patch.")or"Could not read the version file.")
 end
