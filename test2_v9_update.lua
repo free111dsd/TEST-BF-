@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.10"
+local CAPRI_VERSION="11.11"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -15763,12 +15763,12 @@ return pcall(comm.InvokeServer,comm,...)
 end
 -- In the First Sea Zioles is in Middle Town; an old copy of him can still show up in the Jungle
 local function middleTown()
-local map=tostring(workspace:GetAttribute("MAP")):match("Sea%s*(%d)")
-if not(map=="1"or game.PlaceId==2753915549 or game.PlaceId==85211729168715)then return end
 local origin=workspace:FindFirstChild("_WorldOrigin")
 local places=origin and origin:FindFirstChild("Locations")
 local town=places and places:FindFirstChild("Middle Town")
-if town then return town.Position end
+if town then return town:GetPivot().Position end -- only the First Sea has this location
+local map=tostring(workspace:GetAttribute("MAP")):match("Sea%s*(%d)")
+if not(map=="1"or game.PlaceId==2753915549 or game.PlaceId==85211729168715)then return end
 return Vector3.new(-690,15,1582)
 end
 local function findZioles()
@@ -15776,7 +15776,7 @@ local root=player.Character and player.Character:FindFirstChild("HumanoidRootPar
 local town=middleTown()
 local from=town or(root and root.Position)
 -- the live NPC folder first; the stored copy in ReplicatedStorage may hold an old position
-for _,holder in ipairs({workspace,RS})do
+for _,holder in ipairs(town and{workspace}or{workspace,RS})do
 local folder=holder:FindFirstChild("NPCs")
 local best,dist
 for _,m in ipairs(folder and folder:GetChildren()or{})do
@@ -15796,9 +15796,29 @@ local function travel(goal,alive)
 local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
 if not root then return false end
+-- First Sea: Underwater City is only reached through the whirlpool, so go there and teleport
+local below=goal.Position.X>50000
+if below~=(root.Position.X>50000)and middleTown()then
+local pool=Vector3.new(3864.69,6.74,-1926.21) -- surface, at the whirlpool
+local city=Vector3.new(61163.85,11.68,1819.78) -- inside Underwater City
+if below and not travel(CFrame.new(pool),alive)then return false end
+if not alive()then return false end
+invoke("requestEntrance",below and city or pool)
+local untilTime=os.clock()+5
+repeat task.wait(0.2)until not root.Parent or(root.Position.X>50000)==below or os.clock()>untilTime
+-- if the teleport did not happen, stop here instead of flying the long way
+if not root.Parent or(root.Position.X>50000)~=below then task.wait(1)return false end
+task.wait(1)
+end
 local d=(goal.Position-root.Position).Magnitude
 if d<8 then return true end
-local tw=TS:Create(root,TweenInfo.new(d/speed,Enum.EasingStyle.Linear),{CFrame=goal})
+local tw,used
+local function play()
+used=speed
+local left=(goal.Position-root.Position).Magnitude
+tw=TS:Create(root,TweenInfo.new(left/used,Enum.EasingStyle.Linear),{CFrame=goal})
+tw:Play()
+end
 local parts,body={},{}
 for _,p in ipairs(char:GetDescendants())do
 if p:IsA("BasePart")then body[#body+1]=p end
@@ -15809,9 +15829,10 @@ if p.CanCollide then parts[p]=true p.CanCollide=false end
 end
 root.AssemblyLinearVelocity=Vector3.zero
 end)
-tw:Play()
+play()
 while tw.PlaybackState~=Enum.PlaybackState.Completed and tw.PlaybackState~=Enum.PlaybackState.Cancelled do
 if not alive()or not root.Parent then tw:Cancel()break end
+if speed~=used then tw:Cancel()play()end
 task.wait(0.1)
 end
 noclip:Disconnect()
@@ -15962,14 +15983,14 @@ if cam then cam.CFrame=CFrame.lookAt(at.Position+at.LookVector*12+Vector3.new(0,
 task.wait(0.3)
 end
 local function roll(key,alive)
-local npc=findZioles()
-local town=not npc and middleTown()
-if town then
--- he only loads once you are close, so go to Middle Town and look again
+local town=middleTown()
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if town and root and(root.Position-town).Magnitude>250 then
+-- go to Middle Town first, so only the NPC standing there can be picked
 if not travel(CFrame.new(town+Vector3.new(0,20,0)),alive)then return false,"Could not reach Middle Town" end
 task.wait(2)
-npc=findZioles()
 end
+local npc=findZioles()
 if not npc then return false,"Zioles not found on this sea" end
 if not travel(npc:GetPivot()*CFrame.new(0,0,-5),alive)then return false,"Could not reach Zioles" end
 local before,money=fruits(),beli()
@@ -16056,8 +16077,8 @@ ST:CreateSection("Fruit Gacha")
 auto("normal","Auto Gacha",7200)
 auto("festive","Auto Festive Gacha",3600)
 do
-local store,eat,space=false,false,1
-local wanted,refused={},{} -- refused: fruits with no space left, ignored silently
+local store,eat=false,false
+local wanted,full={},{} -- full: fruits the game refused, not tried again
 local eatToggle
 local function say(title,msg)Rayfield:Notify({Title=title,Content=msg,Duration=6})end
 local function short(t)return(t.Name:gsub(" Fruit$",""))end
@@ -16070,17 +16091,6 @@ if t:IsA("Tool")and t.Name:find(" Fruit$")then found[#found+1]=t end
 end
 end
 return found
-end
-local function stored()
-local ok,list=invoke("getInventory")
-if not ok or type(list)~="table"then return end
-local count={}
-for _,item in pairs(list)do
-if type(item)=="table"and item.Type=="Blox Fruit"then
-count[item.Name]=(count[item.Name]or 0)+(tonumber(item.Count)or 1)
-end
-end
-return count
 end
 local function current()
 local data=player:FindFirstChild("Data")
@@ -16099,8 +16109,20 @@ task.wait(2)
 pause("eat",false)
 return ok and(t.Parent==nil or current()==code(t))
 end
+-- the server decides if there is space, so upgraded storage works without any setting
+local function tryStore(t,name,id)
+local ok,res=invoke("StoreFruit",id,t)
+if not ok then return end -- the request itself failed, so try again on the next pass
+local untilTime=os.clock()+3
+while t.Parent and res~=true and os.clock()<untilTime do task.wait(0.25)end
+if res==true or not t.Parent then
+say("Auto Store","Stored "..name)
+return
+end
+full[id]=true
+say("Auto Store","No space for "..name..". It stays in your backpack")
+end
 local function handle()
-local count
 for _,t in ipairs(carried())do
 if not(RUN.on and(store or eat))or busy then return end
 local name,id=short(t),code(t)
@@ -16110,28 +16132,12 @@ local done=eatFruit(t)
 eatToggle:Set(false)
 say("Auto Eat",done and("Ate "..name..". Auto Eat is now off")or("Could not eat "..name..". Auto Eat is now off"))
 return
-elseif store and not refused[id]then
-count=count or stored()
-if not count then return end
-if(count[id]or 0)>=space then
-refused[id]=true
-say("Auto Store",name.." has no storage space left. It stays in your backpack")
-else
-local ok,res=invoke("StoreFruit",id,t)
-task.wait(0.5)
-if ok and(res==true or t.Parent==nil)then
-count[id]=(count[id]or 0)+1
-say("Auto Store","Stored "..name)
-else
-refused[id]=true
-say("Auto Store","Could not store "..name..". It will be left alone")
+elseif store and not full[id]then
+tryStore(t,name,id)
 end
 end
 end
-end
-end
-ST:CreateToggle({Name="Auto Store Fruit",CurrentValue=false,Callback=function(v)store=v table.clear(refused)end})
-ST:CreateSlider({Name="Storage space per fruit",Range={1,10},Increment=1,CurrentValue=1,Callback=function(v)space=v table.clear(refused)end})
+ST:CreateToggle({Name="Auto Store Fruit",CurrentValue=false,Callback=function(v)store=v table.clear(full)end})
 local options={}
 for n in("Rocket,Spin,Blade,Spring,Bomb,Smoke,Spike,Flame,Ice,Sand,Dark,Eagle,Diamond,Light,Rubber,Ghost,Magma,Quake,Buddha,Love,Creation,Spider,Sound,Phoenix,Portal,Lightning,Pain,Blizzard,Gravity,Mammoth,T-Rex,Dough,Shadow,Venom,Control,Gas,Spirit,Tiger,Yeti,Kitsune,Dragon"):gmatch("[^,]+")do
 options[#options+1]={Value=n,Text=n}
@@ -16419,12 +16425,8 @@ end
 -- seconds between attacks: Slightly+ 0.1, Slightly 0.12, normal 0.16
 local function attackGap()return faster and 0.1 or fast and 0.12 or 0.16 end
 -- waits until the next attack is due, so frame rounding does not add up
-local COMBO_CD=0.2 -- short rest after every 4th hit in the fast modes (seconds)
-local swings=0
 local function pace(due)
-swings+=1
-local gap=(fast or faster)and swings%4==0 and COMBO_CD or attackGap()
-due=math.max(due+gap,os.clock())
+due=math.max(due+attackGap(),os.clock())
 task.wait(due-os.clock())
 return due
 end
