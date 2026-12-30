@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="9.1"
+local CAPRI_VERSION="9.2"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -15530,9 +15530,40 @@ if v then pcall(apply)else restoreJump()end
 end})
 PT:CreateSlider({Name="Jump power",Range={50,300},Increment=5,CurrentValue=50,Callback=function(v)jump=v pcall(apply)end})
 bind(RunService.Heartbeat,function()pcall(apply)end)
+local waterOn,infJump,pad=false,false,nil
+local function dropPad()if pad then pad:Destroy()pad=nil end end
+bind(RunService.Heartbeat,function()
+if not waterOn then return end
+local ch=player.Character
+local root=ch and ch:FindFirstChild("HumanoidRootPart")
+if not root then dropPad()return end
+local rp=RaycastParams.new()
+rp.FilterType=Enum.RaycastFilterType.Exclude
+rp.FilterDescendantsInstances={ch,pad}
+rp.IgnoreWater=false
+local hit=workspace:Raycast(root.Position+Vector3.new(0,3,0),Vector3.new(0,-40,0),rp)
+local water=hit and(hit.Material==Enum.Material.Water or hit.Instance.Name:lower():find("water"))
+if not water or root.Position.Y<hit.Position.Y+1.5 then dropPad()return end
+if not pad then
+pad=Instance.new("Part")
+pad.Name,pad.Anchored,pad.Transparency,pad.Size="CapriWaterPad",true,1,Vector3.new(14,1,14)
+pad.Parent=workspace
+end
+pad.CFrame=CFrame.new(root.Position.X,hit.Position.Y-0.4,root.Position.Z)
+end)
+bind(UIS.JumpRequest,function()
+local h=hum()
+if infJump and h and h.Health>0 then h:ChangeState(Enum.HumanoidStateType.Jumping)end
+end)
+PT:CreateToggle({Name="Walk on water",CurrentValue=false,Callback=function(v)
+waterOn=v
+if not v then dropPad()end
+end})
+PT:CreateToggle({Name="Infinite jump",CurrentValue=false,Callback=function(v)infJump=v end})
 local oldStop=env.__CapriStop
 env.__CapriStop=function()
-speedOn,jumpOn=false,false
+speedOn,jumpOn,waterOn,infJump=false,false,false,false
+dropPad()
 restore("WalkSpeed")
 restoreJump()
 oldStop()
