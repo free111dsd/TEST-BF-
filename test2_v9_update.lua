@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="9.4"
+local CAPRI_VERSION="9.5"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -124,6 +124,7 @@ end
 function R:Destroy()
 for _,c in ipairs(conns)do c:Disconnect()end
 if gui then gui:Destroy()end
+if R.toggleGui then R.toggleGui:Destroy()end
 end
 function R:CreateWindow(o)
 gui=mk("ScreenGui",{Name="Rayfield",ResetOnSpawn=false,DisplayOrder=50,ZIndexBehavior=Enum.ZIndexBehavior.Sibling},o.Parent)
@@ -138,7 +139,7 @@ local bar=mk("ScrollingFrame",{BackgroundTransparency=1,BorderSizePixel=0,Positi
 ScrollBarThickness=0,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.X,ScrollingDirection=Enum.ScrollingDirection.X},top)
 list(bar,4,Enum.FillDirection.Horizontal)
 local close=text("TextButton",{Position=UDim2.new(1,-38,0,7),Size=UDim2.fromOffset(30,30),Text="X"},top,"text",14)
-close.MouseButton1Click:Connect(function()gui.Enabled=false R:Notify({Title="Capri",Content="Press K to bring the window back."})end)
+close.MouseButton1Click:Connect(function()gui.Enabled=false R:Notify({Title="Capri",Content="Tap the CAPRI button or press K to bring it back."})end)
 local hero=box("Frame",{Position=UDim2.fromOffset(10,48),Size=UDim2.new(1,-20,0,58)},main,"hero")
 local title=mk("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-120,0,24),TextColor3=Color3.new(1,1,1),TextXAlignment=Enum.TextXAlignment.Left,Text=""},hero)
 local sub=text("TextLabel",{Position=UDim2.fromOffset(14,33),Size=UDim2.new(1,-28,0,16),Text="",TextXAlignment=Enum.TextXAlignment.Left},hero,"alt",12)
@@ -167,6 +168,66 @@ conns[#conns+1]=UIS.InputEnded:Connect(function(i)if isPress(i)then drag,sliding
 conns[#conns+1]=UIS.InputBegan:Connect(function(i,gp)
 if not gp and i.KeyCode==Enum.KeyCode.K then gui.Enabled=not gui.Enabled end
 end)
+do
+local tg=mk("ScreenGui",{Name="CapriToggle",ResetOnSpawn=false,DisplayOrder=60},o.Parent)
+R.toggleGui=tg
+local b=mk("TextButton",{Position=UDim2.new(0,10,0.5,-20),Size=UDim2.fromOffset(78,40),Text="CAPRI",AutoButtonColor=true,
+BackgroundColor3=Color3.fromRGB(235,40,115),TextColor3=Color3.new(1,1,1),Font=Enum.Font.GothamBold,TextSize=14},tg)
+mk("UICorner",{CornerRadius=UDim.new(0,12)},b)
+local held,at,origin,moved
+b.InputBegan:Connect(function(i)if isPress(i)then held,at,origin,moved=i,i.Position,b.Position,false end end)
+conns[#conns+1]=UIS.InputChanged:Connect(function(i)
+if held and(i==held or i.UserInputType==Enum.UserInputType.MouseMovement)then
+local d=i.Position-at
+if math.abs(d.X)+math.abs(d.Y)>8 then moved=true end
+if moved then b.Position=origin+UDim2.fromOffset(d.X,d.Y)end
+end
+end)
+conns[#conns+1]=UIS.InputEnded:Connect(function(i)if isPress(i)then held=nil end end)
+b.Activated:Connect(function()if not moved then gui.Enabled=not gui.Enabled end moved=false end)
+end
+do
+local function deco(cls,props,par,key,prop)
+props.BorderSizePixel=0
+local d=mk(cls,props,par or main)
+if key then paint(function(t)d[prop or"BackgroundColor3"]=t[key]end)end
+return d
+end
+for i,h in ipairs({12,18,26,34,26,18,12})do
+local x=230+i*22
+for r=1,3 do
+local w,rh=18-(r-1)*6,h/3
+deco("Frame",{AnchorPoint=Vector2.new(0.5,1),Position=UDim2.fromOffset(x,-(r-1)*rh),Size=UDim2.fromOffset(w,math.ceil(rh))},main,i%2==0 and"alt"or"accent")
+end
+end
+for _,c in ipairs({{0,0,"accent"},{1,0,"alt"},{0,1,"alt"},{1,1,"accent"}})do
+local x,y=c[1],c[2]
+for _,sz in ipairs({{34,4},{4,34}})do
+deco("Frame",{AnchorPoint=Vector2.new(x,y),Position=UDim2.new(x,x==0 and-7 or 7,y,y==0 and-7 or 7),Size=UDim2.fromOffset(sz[1],sz[2]),ZIndex=5},main,c[3])
+end
+end
+local stroke=main:FindFirstChildOfClass("UIStroke")
+local grad=mk("UIGradient",{},stroke)
+paint(function(t)
+stroke.Color,stroke.Thickness,stroke.Transparency=Color3.new(1,1,1),3,0
+grad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,t.accent),ColorSequenceKeypoint.new(0.5,t.alt),ColorSequenceKeypoint.new(1,t.accent)})
+end)
+local tag=deco("TextLabel",{BackgroundTransparency=1,Position=UDim2.new(0,4,1,8),Size=UDim2.fromOffset(300,18),Font=Enum.Font.Arcade,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,Text=""},main,"alt","TextColor3")
+local face=deco("TextLabel",{BackgroundTransparency=1,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-4,1,8),Size=UDim2.fromOffset(140,18),Font=Enum.Font.Arcade,TextSize=14,TextXAlignment=Enum.TextXAlignment.Right,Text=""},main,"accent","TextColor3")
+local lines={"// CAPRI.EXE ONLINE","// STAY SHARP, CHOOM","// CHROME POLISHED","// MOHAWK: MAXIMUM"}
+local faces={"^ w ^","^ _ ;","> w <","* o *"}
+task.spawn(function()
+local n,t=0,0
+while gui.Parent do
+if gui.Enabled then
+grad.Rotation=(grad.Rotation+4)%360
+if t%80==0 then n=n%#lines+1 tag.Text,face.Text=lines[n],faces[n]end
+t+=1
+end
+task.wait(0.05)
+end
+end)
+end
 local W,current={},nil
 function W:CreateTab(name)
 local T={}
@@ -15743,15 +15804,15 @@ if manual then note("Set VERSION_URL and SCRIPT_URL at the top of the script fir
 return
 end
 busy=true
-local ver=(fetch(VERSION_URL)or""):match("^%s*v?([%d%.]+)%s*$")
+local ver=(fetch(VERSION_URL.."?t="..os.time())or""):match("^%s*v?([%d%.]+)%s*$")
 if ver and newer(ver,CAPRI_VERSION)then
-local src=fetch(SCRIPT_URL)
+local src=fetch(SCRIPT_URL.."?t="..os.time())
 local fn=src and loadstring(src)
 if fn then
 while RUN.on and(C.playing or C.mini or C.searching)do task.wait(2)end
 if not RUN.on then return end
 C.say("Choom! I sniffed out a fresh patch, v"..ver..". Hold tight, I'm slipping into it!","excited",4)
-task.wait(4)
+task.wait(1.5)
 if not RUN.on then return end
 local gui=scene(ver)
 env.__CapriUpdateGui=gui
@@ -15773,7 +15834,7 @@ ST:CreateSection("Updates (v"..CAPRI_VERSION..")")
 ST:CreateToggle({Name="Auto update",CurrentValue=true,Callback=function(v)auto=v end})
 ST:CreateButton({Name="Check for updates",Callback=function()task.spawn(check,true)end})
 task.spawn(function()
-task.wait(3)
+task.wait(1)
 local gui=env.__CapriUpdateGui
 if gui then
 env.__CapriUpdateGui=nil
@@ -15789,7 +15850,7 @@ C.say("Patch installed! v"..CAPRI_VERSION..", fresh chrome and everything.","pro
 end
 while RUN.on do
 if auto and not pcall(check,false)then busy=false end
-task.wait(300)
+task.wait(30)
 end
 end)
 end
