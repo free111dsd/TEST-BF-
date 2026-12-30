@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="10.9"
+local CAPRI_VERSION="11"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -147,6 +147,32 @@ gui=mk("ScreenGui",{Name="Rayfield",ResetOnSpawn=false,DisplayOrder=50,ZIndexBeh
 local main=box("Frame",{Name="Main",AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0.5,0.5),Size=UDim2.fromOffset(640,420),Active=true},gui,"bg",18)
 scale=mk("UIScale",{},main)
 rescale()
+-- fade, grow and slide the window in
+local revealId=0
+function R:Reveal()
+if not(gui and gui.Parent)then return end
+revealId+=1
+local mine=revealId
+local tweens=game:GetService("TweenService")
+local home=R.home or main.Position
+R.home=home
+rescale()
+local full=scale.Scale
+local old=main:FindFirstChild("RevealCover")
+if old then old:Destroy()end
+local cover=mk("Frame",{Name="RevealCover",Size=UDim2.fromScale(1,1),BorderSizePixel=0,ZIndex=100,
+Active=false,BackgroundColor3=THEMES[theme].bg},main)
+mk("UICorner",{CornerRadius=UDim.new(0,pixel and 0 or 18)},cover)
+main.Position,scale.Scale=home+UDim2.fromOffset(0,36),full*0.86
+gui.Enabled=true
+local info=TweenInfo.new(0.55,Enum.EasingStyle.Quint,Enum.EasingDirection.Out)
+tweens:Create(main,info,{Position=home}):Play()
+tweens:Create(scale,info,{Scale=full}):Play()
+tweens:Create(cover,TweenInfo.new(0.6,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut),{BackgroundTransparency=1}):Play()
+task.delay(0.65,function()
+if mine==revealId then R.home=nil cover:Destroy()end
+end)
+end
 toasts=mk("Frame",{BackgroundTransparency=1,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-10,0,10),Size=UDim2.fromOffset(250,400)},gui)
 list(toasts,6)
 local top=mk("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,44),Active=true},main)
@@ -15459,7 +15485,7 @@ C.mini=true
 U.img.Size=UDim2.fromOffset(64,64)
 C.pose("chibi")
 C.touch()
-if rf and rf.Parent then rf.Enabled=true end
+if rf and rf.Parent then Rayfield:Reveal()end
 S.hud=hudWas
 C.welcome()
 end
@@ -15701,6 +15727,7 @@ ConfigurationSaving={Enabled=false},
 Discord={Enabled=false},
 KeySystem=false,
 })
+Rayfield:Reveal()
 local ICON=4483362458
 do
 local rawTab=Window.CreateTab
@@ -16200,6 +16227,21 @@ if clean(o.Name)==quest.enemy then quest.kills+=1 end
 end
 end
 end
+-- seconds between attacks: Slightly+ 0.1, Slightly 0.12, normal 0.16
+local function attackGap()return faster and 0.1 or fast and 0.12 or 0.16 end
+-- waits until the next attack is due, so frame rounding does not add up
+local function pace(due)
+due=math.max(due+attackGap(),os.clock())
+task.wait(due-os.clock())
+return due
+end
+-- clicking holds the button for 0.1 s, so it must not stall the attack loop
+local clicking=false
+local function sideClick(tool)
+if clicking then return end
+clicking=true
+task.spawn(function()pcall(m1,tool)clicking=false end)
+end
 local function fight(m,isQuest)
 local h=m:FindFirstChildOfClass("Humanoid")
 local anchor=m:GetPivot()
@@ -16212,6 +16254,7 @@ if m:IsDescendantOf(RS)or(start.Position-m:GetPivot().Position).Magnitude>height
 local started=os.clock()
 local checked,health=started,h.Health
 local seen={}
+local due=os.clock()
 while h.Health>0 and m.Parent and farming()and(isQuest or not(obsActive()or event.smash or event.deliver))and os.clock()-started<60 do
 local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
@@ -16226,13 +16269,13 @@ if not tool then return"No "..weapon.." found in your backpack"end
 local list=gather(m,anchor)
 for _,e in ipairs(list)do seen[e[1]]=e[1]:FindFirstChildOfClass("Humanoid")end
 strike(tool,list)
-if event.smash then m1(tool)end
+if event.smash then sideClick(tool)end
 tally(seen)
 if os.clock()-checked>4 then
 if h.Health>=health then return"Hits are not landing. Try a lower farm height"end
 checked,health=os.clock(),h.Health
 end
-task.wait(faster and 0.1 or fast and 0.12 or 0.16)
+due=pace(due)
 end
 tally(seen)
 end
@@ -16500,12 +16543,28 @@ if nearNpc(cf.Position,15)then return false end
 -- bigger than this is scenery or a folder of boxes, not one box
 return size.Magnitude<=40 and visible(o)
 end
+-- spots where a "gift" never broke: decorations, not event boxes
+local dead={}
+local function isDead(pos)
+for _,p in ipairs(dead)do
+if(p-pos).Magnitude<=15 then return true end
+end
+return false
+end
 local function findGifts()
 local found={}
+local sleighs=search({"sleigh"})
+local function decoration(o)
+local pos=box(o).Position
+for _,s in ipairs(sleighs)do
+if o:IsDescendantOf(s)or(s:GetPivot().Position-pos).Magnitude<=20 then return true end
+end
+return false
+end
 for _,o in ipairs(workspace:GetDescendants())do
 if(o:IsA("Model")or o:IsA("BasePart"))and not mine(o)then
 local n=o.Name:lower()
-if(n:find("gift",1,true)or n:find("present",1,true))and isGift(o)then
+if(n:find("gift",1,true)or n:find("present",1,true))and isGift(o)and not decoration(o)then
 local p=o.Parent
 local n2=p and p.Name:lower()or""
 -- skip the pieces of a box that is already listed
@@ -16525,7 +16584,11 @@ if os.clock()-scanned>5 then scanned,gifts=os.clock(),findGifts()end
 for o,t in pairs(skip)do
 if os.clock()-t>30 then skip[o]=nil end
 end
-local gift=nearest(gifts,skip)
+local open={}
+for _,o in ipairs(gifts)do
+if o.Parent and not isDead(box(o).Position)then open[#open+1]=o end
+end
+local gift=nearest(open,skip)
 if not gift then return"No gift box found. Waiting"end
 local cf,size=box(gift)
 local center=cf.Position
@@ -16534,7 +16597,8 @@ local spot=center+Vector3.new(0,0,math.max(size.X,size.Z)/2+2)
 if not travel(CFrame.new(spot),farming)then return end
 local part=gift:IsA("BasePart")and gift or gift:FindFirstChildWhichIsA("BasePart",true)
 local started=os.clock()
-while part and gift.Parent and event.smash and farming()and not giftMob()and visible(gift)and os.clock()-started<8 do
+local due=started
+while part and gift.Parent and event.smash and farming()and not giftMob()and visible(gift)and os.clock()-started<6 do
 local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 local tool=equip()
 if not root then return end
@@ -16542,15 +16606,18 @@ if not tool then return"No "..weapon.." found in your backpack"end
 root.CFrame=CFrame.lookAt(spot,center)
 root.AssemblyLinearVelocity=Vector3.zero
 strike(tool,{{gift,part}})
-m1(tool)
-task.wait(fast and 0.12 or 0.16)
+sideClick(tool)
+due=pace(due)
 end
 -- give the mobs a moment to spawn before moving to the next gift
 local waited=os.clock()
 while event.smash and farming()and not giftMob()and os.clock()-waited<1.5 do task.wait(0.1)end
 skip[gift]=os.clock()
 if event.smash and not giftMob()and gift.Parent and visible(gift)then
-return"Could not break: "..gift:GetFullName()
+if farming()then
+dead[#dead+1]=center
+return"Ignoring a decoration that does not break: "..gift:GetFullName()
+end
 end
 local other=event.smash and not giftMob()and closest(function(m)return not m:FindFirstAncestor("NPCs")end,30)
 if other then return"Not a listed Christmas mob: "..other.Name end
@@ -16851,6 +16918,7 @@ smash=ET:CreateToggle({Name="Auto break gifts + elves",CurrentValue=false,Callba
 event.smash=v
 if v then
 table.clear(skip)
+table.clear(dead)
 if deliver.CurrentValue then deliver:Set(false)end
 end
 end})
