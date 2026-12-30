@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="10.1"
+local CAPRI_VERSION="10.2"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16536,6 +16536,28 @@ end
 T.Shop:CreateSection("Abilities")
 for _,a in ipairs(ABILITIES)do
 T.Shop:CreateToggle({Name="Auto get "..a.name,CurrentValue=false,Callback=function(v)a.auto=v a.last=nil end})
+end
+do
+local buso,ken=true,true
+T.Farm:CreateSection("Auto Haki")
+T.Farm:CreateToggle({Name="Auto use Aura (Haki)",CurrentValue=true,Callback=function(v)buso=v end})
+T.Farm:CreateToggle({Name="Auto use Observation",CurrentValue=true,Callback=function(v)ken=v end})
+task.spawn(function()
+while RUN.on do
+local char=player.Character
+local h=char and char:FindFirstChildOfClass("Humanoid")
+if h and h.Health>0 then
+-- "Buso" switches the aura, so only send it while the aura is off
+if buso and not char:FindFirstChild("HasBuso")then invoke("Buso")end
+if ken then
+local rem=RS:FindFirstChild("Remotes")
+local comm=rem and rem:FindFirstChild("CommE")
+if comm then pcall(comm.FireServer,comm,"Ken",true)end
+end
+end
+task.wait(3)
+end
+end)
 end
 local warned=false
 obs.toggle=T.Shop:CreateToggle({Name="Auto get Observation Haki",CurrentValue=false,Callback=function(v)
