@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="10.2"
+local CAPRI_VERSION="10.5"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -384,6 +384,47 @@ local f=row(56)
 local l=label(f,p.Title.."\n"..p.Content,16)
 l.Size=UDim2.new(1,-16,1,0)
 return{Set=function(_,v)l.Text=p.Title.."\n"..v end}
+end
+function T:CreateLock(p)
+local f=row(152)
+local function holder()
+return mk("Frame",{BackgroundTransparency=1,AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0,12),Size=UDim2.fromOffset(66,80)},f)
+end
+-- smooth padlock
+local smooth=holder()
+local shackle=mk("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(17,9),Size=UDim2.fromOffset(32,44)},smooth)
+mk("UICorner",{CornerRadius=UDim.new(0,16)},shackle)
+local ring=mk("UIStroke",{Thickness=7},shackle)
+local body=mk("Frame",{BorderSizePixel=0,Position=UDim2.fromOffset(2,34),Size=UDim2.fromOffset(62,46),ZIndex=2},smooth)
+mk("UICorner",{CornerRadius=UDim.new(0,10)},body)
+local hole=mk("Frame",{BorderSizePixel=0,Position=UDim2.fromOffset(24,10),Size=UDim2.fromOffset(14,14),ZIndex=2},body)
+mk("UICorner",{CornerRadius=UDim.new(1,0)},hole)
+local slot=mk("Frame",{BorderSizePixel=0,Position=UDim2.fromOffset(28,20),Size=UDim2.fromOffset(6,15),ZIndex=2},body)
+-- pixel padlock, one letter per block
+local blocky=holder()
+local ART={"...wwwww...","..wwwwwww..","..ww...ww..","..ww...ww..","..ww...ww..",
+"bbbbbbbbbbb","bbbbbbbbbbb","bbbbkkkbbbb","bbbbkkkbbbb","bbbbbkbbbbb","bbbbbkbbbbb","bbbbbbbbbbb","bbbbbbbbbbb"}
+local pixels={}
+for y,line in ipairs(ART)do
+for x=1,#line do
+local c=line:sub(x,x)
+if c~="."then
+pixels[#pixels+1]={mk("Frame",{BorderSizePixel=0,Position=UDim2.fromOffset((x-1)*6,(y-1)*6),Size=UDim2.fromOffset(6,6)},blocky),c}
+end
+end
+end
+text("TextLabel",{Position=UDim2.fromOffset(8,100),Size=UDim2.new(1,-16,0,18),Text=p.Title},f,"accent",15)
+text("TextLabel",{Position=UDim2.fromOffset(8,118),Size=UDim2.new(1,-16,0,30),Text=p.Content,TextWrapped=true},f,"text",11)
+-- runs again whenever the colors or Pixel style change
+paint(function(t)
+smooth.Visible,blocky.Visible=not pixel,pixel
+ring.Color=t.text
+body.BackgroundColor3=t.accent
+hole.BackgroundColor3,slot.BackgroundColor3=t.bg,t.bg
+for _,px in ipairs(pixels)do
+px[1].BackgroundColor3=px[2]=="w"and t.text or px[2]=="b"and t.accent or t.bg
+end
+end)
 end
 function T:CreateButton(p)
 local b=row(32,"TextButton")
@@ -15676,7 +15717,7 @@ local T={}
 for _,n in ipairs({"Farm","Events","Raids","Sea","Player","Shop","Settings"})do
 T[n]=Window:CreateTab(n,ICON)
 end
-for _,n in ipairs({"Raids","Sea"})do
+for _,n in ipairs({"Sea"})do
 T[n]:CreateSection(n)
 T[n]:CreateParagraph({Title="Nothing here yet",Content="This tab is ready for your game's "..n.." features."})
 end
@@ -15907,6 +15948,12 @@ end)
 local SEAS={[2753915549]=1,[85211729168715]=1,[4442272183]=2,[79091703265657]=2,[7449423635]=3,[100117331123089]=3}
 local attr=tostring(workspace:GetAttribute("MAP")):match("Sea%s*(%d)")
 local sea=tonumber(attr)or SEAS[game.PlaceId]
+T.Raids:CreateSection("Raids")
+if sea==2 or sea==3 then
+T.Raids:CreateParagraph({Title="Raids unlocked",Content="You are in Sea "..sea..". No raid features added yet."})
+else
+T.Raids:CreateLock({Title="RAIDS LOCKED",Content=sea==1 and"Unlocks in the Second or Third Sea"or"Your sea could not be detected"})
+end
 local LISTS={
 "Bandit,Monkey,Gorilla,Pirate,Brute,Desert Bandit,Desert Officer,Snow Bandit,Snowman,Chief Petty Officer,Sky Bandit,Dark Master,Prisoner,Dangerous Prisoner,Toga Warrior,Gladiator,Military Soldier,Military Spy,Fishman Warrior,Fishman Commando,God's Guard,Shanda,Royal Squad,Royal Soldier,Galley Pirate,Galley Captain",
 "Raider,Mercenary,Swan Pirate,Factory Staff,Marine Lieutenant,Marine Captain,Zombie,Vampire,Snow Trooper,Winter Warrior,Lab Subordinate,Horned Warrior,Magma Ninja,Lava Pirate,Ship Deckhand,Ship Engineer,Ship Steward,Ship Officer,Arctic Warrior,Snow Lurker,Sea Soldier,Water Fighter",
@@ -16360,34 +16407,102 @@ end
 end
 return best
 end
+local function box(o)
+if o:IsA("BasePart")then return o.CFrame,o.Size end
+return o:GetBoundingBox()
+end
+local function visible(o)
+if o:IsA("BasePart")then return o.Transparency<1 end
+for _,p in ipairs(o:GetDescendants())do
+if p:IsA("BasePart")and p.Transparency<1 then return true end
+end
+return false
+end
+local function isGift(o)
+if not o.Parent or o:FindFirstChildOfClass("Humanoid")or o:FindFirstAncestor("Enemies")or o:FindFirstAncestor("NPCs")then return false end
+local _,size=box(o)
+-- bigger than this is scenery or a folder of boxes, not one box
+return size.Magnitude<=40 and visible(o)
+end
+local function findGifts()
+local found={}
+for _,o in ipairs(workspace:GetDescendants())do
+if(o:IsA("Model")or o:IsA("BasePart"))and not mine(o)then
+local n=o.Name:lower()
+if(n:find("gift",1,true)or n:find("present",1,true))and isGift(o)then
+local p=o.Parent
+local n2=p and p.Name:lower()or""
+-- skip the pieces of a box that is already listed
+if not(p and p:IsA("Model")and(n2:find("gift",1,true)or n2:find("present",1,true))and isGift(p))then
+found[#found+1]=o
+end
+end
+end
+end
+return found
+end
+local function swing(tool)
+tool:Activate()
+local cam=workspace.CurrentCamera
+if VIM and cam then
+-- right of the menu, so the click lands on the game
+click(cam.ViewportSize.X*0.82,cam.ViewportSize.Y*0.4)
+else
+m1(tool)
+end
+end
 local function smashStep()
 local mob=giftMob()
 if mob then return fight(mob,true)end
-if os.clock()-scanned>5 then scanned,gifts=os.clock(),search({"gift","present"})end
-for i=#gifts,1,-1 do
-if gifts[i]:FindFirstChildOfClass("Humanoid")or gifts[i]:FindFirstAncestor("Enemies")then table.remove(gifts,i)end
+if os.clock()-scanned>5 then scanned,gifts=os.clock(),findGifts()end
+-- a box that did not break gets another try after 30 seconds
+for o,t in pairs(skip)do
+if os.clock()-t>30 then skip[o]=nil end
 end
 local gift=nearest(gifts,skip)
-if not gift then return"No gifts found nearby. Waiting"end
-local spot=gift:GetPivot().Position+Vector3.new(0,4,0)
+if not gift then return"No gift box found. Waiting"end
+local cf,size=box(gift)
+local center=cf.Position
+-- stand beside the box, facing it, so melee and sword swings reach
+local spot=center+Vector3.new(0,0,math.max(size.X,size.Z)/2+2)
 if not travel(CFrame.new(spot),farming)then return end
 local part=gift:IsA("BasePart")and gift or gift:FindFirstChildWhichIsA("BasePart",true)
 local started=os.clock()
-while part and gift.Parent and event.smash and farming()and not giftMob()and os.clock()-started<4 do
+while part and gift.Parent and event.smash and farming()and not giftMob()and visible(gift)and os.clock()-started<8 do
 local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 local tool=equip()
 if not root then return end
 if not tool then return"No "..weapon.." found in your backpack"end
-root.CFrame=CFrame.new(spot,gift:GetPivot().Position+Vector3.new(0,0,0.01))
+root.CFrame=CFrame.lookAt(spot,center)
 root.AssemblyLinearVelocity=Vector3.zero
 strike(tool,{{gift,part}})
-m1(tool)
+swing(tool)
 task.wait(fast and 0.12 or 0.16)
 end
 -- give the mobs a moment to spawn before moving to the next gift
 local waited=os.clock()
 while event.smash and farming()and not giftMob()and os.clock()-waited<1.5 do task.wait(0.1)end
-skip[gift]=true
+skip[gift]=os.clock()
+if event.smash and not giftMob()and gift.Parent and visible(gift)then
+return"Could not break: "..gift:GetFullName()
+end
+end
+-- Auto Level moves on to the next sea by itself once the game allows it
+local NEXT_SEA={
+{level=700,remote="TravelDressrosa",need="finish the Ice Admiral quest (start at the Military Detective)"},
+{level=1500,remote="TravelZou",need="finish Bartilo's quest, Don Swan and the rip_indra fight"}}
+local seaTry,seaTold=0,false
+local function nextSea()
+local goal=NEXT_SEA[sea]
+if not goal or(stat("Level")or 0)<goal.level or os.clock()<seaTry then return end
+seaTry=os.clock()+120
+-- the game refuses this until the requirements are done
+invoke(goal.remote)
+task.wait(10)
+if not seaTold then
+seaTold=true
+return"Sea "..(sea+1).." is not open yet: "..goal.need..". Auto Level keeps going and will try again"
+end
 end
 local function step()
 if obsActive()then return obsStep()end
@@ -16395,6 +16510,8 @@ if event.deliver then return deliverStep()end
 if event.smash then return smashStep()end
 local want
 if mode.level then
+local msg=nextSea()
+if msg then return msg end
 local q=bestQuest()
 if not q then return"No quest found for your level on this sea"end
 if not questActive(q)then
