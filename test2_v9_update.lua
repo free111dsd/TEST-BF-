@@ -16182,7 +16182,7 @@ task.wait(1)
 return"Saber quest: "..stage
 end
 -- Christmas event
-local ELVES={"boxed snowman","present goon","runaway elf","evil elf"}
+local ELVES={"boxed snowman","present goon","runaway elf","evil elf","present thief"}
 local visited,delivery={},{taken=false,batch=0,tries=0}
 local skip=setmetatable({},{__mode="k"})
 local gifts,scanned={},0
@@ -16295,8 +16295,8 @@ local h=m:FindFirstChildOfClass("Humanoid")
 local part=m:FindFirstChild("HumanoidRootPart")
 if h and part and h.Health>0 then
 local d=(part.Position-root.Position).Magnitude
--- known elves from further away, any other mob only if it is close
-if(d<=80 or(isElf(m.Name)and d<=500))and(not dist or d<dist)then best,dist=m,d end
+-- only the Christmas mobs, never ordinary enemies
+if isElf(m.Name)and d<=150 and(not dist or d<dist)then best,dist=m,d end
 end
 end
 return best
