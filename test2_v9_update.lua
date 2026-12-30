@@ -1,4 +1,4 @@
-if not game:IsLoaded()then game.Loaded:Wait()end
+if not game:IsLoaded()then game.Loaded:Wait()end print("[Capri] CLEAN COPY loaded")
 local CAPRI_VERSION="9.8"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
@@ -15816,9 +15816,11 @@ local char=player.Character
 local hum=char and char:FindFirstChildOfClass("Humanoid")
 if not hum then return end
 local held=char:FindFirstChildOfClass("Tool")
-if held and held.ToolTip==kindthen return held end
+if held and held.ToolTip == kind then
+return held
+end
 for _,t in ipairs(player.Backpack:GetChildren())do
-if t:IsA("Tool")and t.ToolTip==kindthen hum:EquipTool(t)return t end
+if t:IsA("Tool")and t.ToolTip==kind then hum:EquipTool(t)return t end
 end
 return held
 end
