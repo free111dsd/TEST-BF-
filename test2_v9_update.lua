@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.4"
+local CAPRI_VERSION="11.5"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16241,6 +16241,13 @@ due=math.max(due+gap,os.clock())
 task.wait(due-os.clock())
 return due
 end
+-- real M1 click for gift boxes; it holds 0.1 s, so it runs beside the attack loop
+local clicking=false
+local function realClick(tool)
+if clicking then return end
+clicking=true
+task.spawn(function()pcall(m1,tool)clicking=false end)
+end
 local function fight(m,isQuest)
 local h=m:FindFirstChildOfClass("Humanoid")
 local anchor=m:GetPivot()
@@ -16605,7 +16612,7 @@ if not tool then return"No "..weapon.." found in your backpack"end
 root.CFrame=CFrame.lookAt(spot,center)
 root.AssemblyLinearVelocity=Vector3.zero
 strike(tool,{{gift,part}})
-tool:Activate()
+realClick(tool)
 due=pace(due)
 end
 -- give the mobs a moment to spawn before moving to the next gift
