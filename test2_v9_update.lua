@@ -292,6 +292,32 @@ end
 end)
 end
 local W,current={},nil
+local Http=game:GetService("HttpService")
+local SETTINGS="capri_settings.json"
+local memory,restorers,pending={},{},false
+pcall(function()
+local data=Http:JSONDecode(readfile(SETTINGS))
+if type(data)=="table"then memory=data end
+end)
+local function store()
+pending=false
+pcall(function()writefile(SETTINGS,Http:JSONEncode(memory))end)
+end
+local function remember(key,value)
+memory[key]=value
+if not pending then pending=true task.delay(0.5,store)end
+end
+local function track(key,fn)restorers[#restorers+1]={key=key,fn=fn}end
+-- call once every control exists, because some toggles switch others
+function W:Remember()
+for _,r in ipairs(restorers)do
+local v=memory[r.key]
+if v~=nil then
+local ok,err=pcall(r.fn,v)
+if not ok then warn("[Capri] could not restore "..r.key..": "..tostring(err))end
+end
+end
+end
 function W:CreateTab(name)
 local T={}
 local page=mk("ScrollingFrame",{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.fromOffset(10,114),Size=UDim2.new(1,-20,1,-124),
@@ -363,7 +389,9 @@ r1.CornerRadius=UDim.new(pixel and 0 or 1,0)
 r2.CornerRadius=r1.CornerRadius
 end
 paint(show)
-function E:Set(v)E.CurrentValue=v show()task.spawn(p.Callback,v)end
+local key=name.."/"..p.Name
+function E:Set(v)E.CurrentValue=v show()remember(key,v)task.spawn(p.Callback,v)end
+track(key,function(v)if v~=E.CurrentValue then E:Set(v==true)end end)
 b.MouseButton1Click:Connect(function()E:Set(not E.CurrentValue)end)
 return E
 end
@@ -382,11 +410,13 @@ fill.Size=UDim2.fromScale(math.clamp((E.CurrentValue-lo)/(hi-lo),0,1),1)
 l.Text=p.Name..": "..E.CurrentValue..(p.Suffix or"")
 end
 paint(show)
+local key=name.."/"..p.Name
 function E:Set(v)
 v=math.clamp(lo+math.floor((v-lo)/step+0.5)*step,lo,hi)
 if v==E.CurrentValue then return end
-E.CurrentValue=v show()task.spawn(p.Callback,v)
+E.CurrentValue=v show()remember(key,v)task.spawn(p.Callback,v)
 end
+track(key,function(v)E:Set(tonumber(v)or E.CurrentValue)end)
 track.InputBegan:Connect(function(i)
 if not isPress(i)then return end
 sliding=function(x)E:Set(lo+(hi-lo)*math.clamp((x-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1))end
@@ -415,6 +445,10 @@ picked[it.value]=v or nil
 count+=v and 1 or-1
 head.Text=p.Name..(count>0 and(" ("..count..")")or"")
 it.show()
+local key=name.."/"..p.Name
+local all=type(memory[key])=="table"and memory[key]or{}
+all[tostring(it.value)]=v or nil
+remember(key,all)
 p.Callback(it.value,v)
 end
 for _,o in ipairs(p.Options)do
@@ -425,6 +459,11 @@ it.show()
 button.MouseButton1Click:Connect(function()set(it,not picked[it.value])end)
 items[#items+1]=it
 end
+track(name.."/"..p.Name,function(all)
+for _,it in ipairs(items)do
+if all[tostring(it.value)]then set(it,true)end
+end
+end)
 -- commas separate search words; an enemy is shown if it matches any of them
 local function filter()
 local words={}
@@ -467,8 +506,10 @@ function E:Set(v)
 i=table.find(p.Options,v[1])or i
 E.CurrentOption={p.Options[i]}
 l.Text=p.Name..": "..p.Options[i]
+remember(name.."/"..p.Name,p.Options[i])
 task.spawn(p.Callback,E.CurrentOption)
 end
+track(name.."/"..p.Name,function(v)if table.find(p.Options,v)then E:Set({v})end end)
 b.MouseButton1Click:Connect(function()E:Set({p.Options[i%#p.Options+1]})end)
 return E
 end
@@ -16646,7 +16687,7 @@ end
 local bright,noFog=false,false
 local BRIGHT={"Brightness","ClockTime","GlobalShadows","Ambient","OutdoorAmbient"}
 local FOG={"FogStart","FogEnd","Density","Haze"}
-local function apply()
+local function light()
 if bright then
 set(Lighting,"Brightness",2)
 set(Lighting,"ClockTime",14)
@@ -16654,6 +16695,9 @@ set(Lighting,"GlobalShadows",false)
 set(Lighting,"Ambient",Color3.fromRGB(178,178,178))
 set(Lighting,"OutdoorAmbient",Color3.fromRGB(178,178,178))
 end
+end
+local function apply()
+light()
 if noFog then
 set(Lighting,"FogStart",100000)
 set(Lighting,"FogEnd",100000)
@@ -16670,6 +16714,16 @@ VT:CreateToggle({Name="Remove Fog",CurrentValue=false,Callback=function(v)
 noFog=v
 if v then apply()else restore(FOG)end
 end})
+-- the day/night cycle keeps writing these, so put them back at once
+local holding=false
+local function hold()
+if holding then return end
+holding=true
+pcall(light)
+holding=false
+end
+for _,p in ipairs(BRIGHT)do bind(Lighting:GetPropertyChangedSignal(p),hold)end
+bind(RunService.RenderStepped,hold)
 local last=0
 bind(RunService.Heartbeat,function()
 if os.clock()-last<0.5 then return end
@@ -16725,37 +16779,39 @@ end})
 PT:CreateSlider({Name="Jump power",Range={50,300},Increment=5,CurrentValue=50,Callback=function(v)jump=v pcall(apply)end})
 bind(RunService.Heartbeat,function()pcall(apply)end)
 local waterOn,infJump,pad=false,false,nil
-local sea,seaSize,seaSolid
+local level
 local function dropPad()if pad then pad:Destroy()pad=nil end end
-local function dropSea()
-if sea then pcall(function()sea.Size,sea.CanCollide=seaSize,seaSolid end)sea=nil end
-end
 bind(RunService.Heartbeat,function()
-if not waterOn then dropSea()return end
-local map=workspace:FindFirstChild("Map")
-local plane=map and map:FindFirstChild("WaterBase-Plane")
-if plane and plane:IsA("BasePart")then
-dropPad()
-if sea~=plane then dropSea()sea,seaSize,seaSolid=plane,plane.Size,plane.CanCollide end
-plane.Size,plane.CanCollide=Vector3.new(seaSize.X,112,seaSize.Z),true
-return
-end
+if not waterOn then return end
 local ch=player.Character
 local root=ch and ch:FindFirstChild("HumanoidRootPart")
-if not root then dropPad()return end
+local h=hum()
+if not(root and h and h.Health>0)then dropPad()return end
+local swimming=h:GetState()==Enum.HumanoidStateType.Swimming
+if swimming then
+-- swimming shows where the surface really is
+local found=root.Position.Y+1.5
+if not level or found>level or level-found>30 then level=found end
+elseif not level then
 local rp=RaycastParams.new()
 rp.FilterType=Enum.RaycastFilterType.Exclude
-rp.FilterDescendantsInstances={ch,pad}
+rp.FilterDescendantsInstances={ch}
 rp.IgnoreWater=false
-local hit=workspace:Raycast(root.Position+Vector3.new(0,3,0),Vector3.new(0,-40,0),rp)
-local water=hit and(hit.Material==Enum.Material.Water or hit.Instance.Name:lower():find("water"))
-if not water or root.Position.Y<hit.Position.Y+1.5 then dropPad()return end
-if not pad then
+local hit=workspace:Raycast(root.Position,Vector3.new(0,-60,0),rp)
+if hit and(hit.Material==Enum.Material.Water or hit.Instance.Name:lower():find("water"))then level=hit.Position.Y end
+end
+if not level then return end
+if not(pad and pad.Parent)then
 pad=Instance.new("Part")
-pad.Name,pad.Anchored,pad.Transparency,pad.Size="CapriWaterPad",true,1,Vector3.new(14,1,14)
+pad.Name,pad.Anchored,pad.Transparency,pad.Size="CapriWaterPad",true,1,Vector3.new(30,1,30)
 pad.Parent=workspace
 end
-pad.CFrame=CFrame.new(root.Position.X,hit.Position.Y-0.4,root.Position.Z)
+pad.CFrame=CFrame.new(root.Position.X,level-0.5,root.Position.Z)
+if swimming then
+root.CFrame=root.CFrame+Vector3.new(0,level+3.5-root.Position.Y,0)
+root.AssemblyLinearVelocity=Vector3.zero
+h:ChangeState(Enum.HumanoidStateType.Running)
+end
 end)
 bind(UIS.JumpRequest,function()
 local h=hum()
@@ -16763,7 +16819,7 @@ if infJump and h and h.Health>0 then h:ChangeState(Enum.HumanoidStateType.Jumpin
 end)
 PT:CreateToggle({Name="Walk on water",CurrentValue=false,Callback=function(v)
 waterOn=v
-if not v then dropPad()dropSea()end
+if not v then dropPad()level=nil end
 end})
 PT:CreateToggle({Name="Infinite jump",CurrentValue=false,Callback=function(v)infJump=v end})
 do
@@ -16836,7 +16892,6 @@ local oldStop=env.__CapriStop
 env.__CapriStop=function()
 speedOn,jumpOn,waterOn,infJump=false,false,false,false
 dropPad()
-dropSea()
 env.CapriPauseFarm=false
 restore("WalkSpeed")
 restoreJump()
@@ -16994,6 +17049,7 @@ end
 end)
 end
 Window:Appearance(T.Settings)
+Window:Remember()
 end
 
 local ok,err=xpcall(main,debug.traceback)
