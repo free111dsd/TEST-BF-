@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="10.5"
+local CAPRI_VERSION="10.8"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16107,8 +16107,36 @@ end
 end
 return list
 end
+-- would a click at this spot on the screen land on an NPC?
+local function onNpc(cam,x,y)
+local rp=RaycastParams.new()
+rp.FilterType=Enum.RaycastFilterType.Exclude
+rp.FilterDescendantsInstances={player.Character}
+local ray=cam:ViewportPointToRay(x,y)
+local hit=workspace:Raycast(ray.Origin,ray.Direction*500,rp)
+local o=hit and hit.Instance
+while o and o~=workspace do
+local n=o.Name:lower()
+if n=="npcs"or n:find("greedy elf",1,true)or n:find("magic elf",1,true)or n:find("tree elf",1,true)or n:find("santa",1,true)
+or o:IsA("Model")and(o:FindFirstChildWhichIsA("ClickDetector",true)or o:FindFirstChildWhichIsA("ProximityPrompt",true))and o:FindFirstChildOfClass("Humanoid")then
+return true
+end
+o=o.Parent
+end
+return false
+end
+local CLICK_SPOTS={{0.82,0.4},{0.7,0.25},{0.82,0.18},{0.3,0.18}}
 local function m1(tool)
 tool:Activate()
+local cam=workspace.CurrentCamera
+if VIM and cam then
+for _,p in ipairs(CLICK_SPOTS)do
+local x,y=cam.ViewportSize.X*p[1],cam.ViewportSize.Y*p[2]
+if not onNpc(cam,x,y)then click(x,y)return end
+end
+-- an NPC fills every spot: skip the click rather than open its dialog
+return
+end
 pcall(function()
 local vu=game:GetService("VirtualUser")
 vu:CaptureController()
@@ -16154,6 +16182,7 @@ local root=char and char:FindFirstChild("HumanoidRootPart")
 local me=char and char:FindFirstChildOfClass("Humanoid")
 if not(root and me and me.Health>0)then break end
 if not bring then anchor=m:GetPivot()end
+if event.smash then anchor=m:GetPivot()end
 root.CFrame=CFrame.new(anchor.Position+Vector3.new(0,height,0))
 root.AssemblyLinearVelocity=Vector3.zero
 local tool=equip()
@@ -16391,21 +16420,25 @@ use(target)
 task.wait(1.5)
 visited[target]=true
 end
-local function giftMob()
+local humanoids=setmetatable({},{__mode="k"})
+local function watch(o)if o:IsA("Humanoid")then humanoids[o]=true end end
+for _,o in ipairs(workspace:GetDescendants())do watch(o)end
+bind(workspace.DescendantAdded,watch)
+local function closest(want,range)
 local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-local folder=workspace:FindFirstChild("Enemies")
-if not(root and folder)then return end
+if not root then return end
 local best,dist
-for _,m in ipairs(folder:GetChildren())do
-local h=m:FindFirstChildOfClass("Humanoid")
-local part=m:FindFirstChild("HumanoidRootPart")
-if h and part and h.Health>0 then
-local d=(part.Position-root.Position).Magnitude
--- only the Christmas mobs, never ordinary enemies
-if isElf(m.Name)and d<=150 and(not dist or d<dist)then best,dist=m,d end
+for h in pairs(humanoids)do
+local m=h.Parent
+if m and m:IsA("Model")and h.Health>0 and h:IsDescendantOf(workspace)and not Players:GetPlayerFromCharacter(m)and want(m,h)then
+local d=(m:GetPivot().Position-root.Position).Magnitude
+if d<=range and(not dist or d<dist)then best,dist=m,d end
 end
 end
 return best
+end
+local function giftMob()
+return closest(function(m,h)return isElf(m.Name)or isElf(h.DisplayName)end,150)
 end
 local function box(o)
 if o:IsA("BasePart")then return o.CFrame,o.Size end
@@ -16441,16 +16474,6 @@ end
 end
 return found
 end
-local function swing(tool)
-tool:Activate()
-local cam=workspace.CurrentCamera
-if VIM and cam then
--- right of the menu, so the click lands on the game
-click(cam.ViewportSize.X*0.82,cam.ViewportSize.Y*0.4)
-else
-m1(tool)
-end
-end
 local function smashStep()
 local mob=giftMob()
 if mob then return fight(mob,true)end
@@ -16476,7 +16499,7 @@ if not tool then return"No "..weapon.." found in your backpack"end
 root.CFrame=CFrame.lookAt(spot,center)
 root.AssemblyLinearVelocity=Vector3.zero
 strike(tool,{{gift,part}})
-swing(tool)
+m1(tool)
 task.wait(fast and 0.12 or 0.16)
 end
 -- give the mobs a moment to spawn before moving to the next gift
@@ -16486,6 +16509,8 @@ skip[gift]=os.clock()
 if event.smash and not giftMob()and gift.Parent and visible(gift)then
 return"Could not break: "..gift:GetFullName()
 end
+local other=event.smash and not giftMob()and closest(function(m)return not m:FindFirstAncestor("NPCs")end,30)
+if other then return"Not a listed Christmas mob: "..other.Name end
 end
 -- Auto Level moves on to the next sea by itself once the game allows it
 local NEXT_SEA={
