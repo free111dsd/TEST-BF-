@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.11"
+local CAPRI_VERSION="11.12"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16422,8 +16422,8 @@ if clean(o.Name)==quest.enemy then quest.kills+=1 end
 end
 end
 end
--- seconds between attacks: Slightly+ 0.1, Slightly 0.12, normal 0.16
-local function attackGap()return faster and 0.1 or fast and 0.12 or 0.16 end
+-- seconds between attacks: Slightly+ 0.07, Slightly 0.09, normal 0.12
+local function attackGap()return faster and 0.07 or fast and 0.09 or 0.12 end
 -- waits until the next attack is due, so frame rounding does not add up
 local function pace(due)
 due=math.max(due+attackGap(),os.clock())
