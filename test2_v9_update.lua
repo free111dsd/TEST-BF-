@@ -15614,15 +15614,15 @@ end
 end
 
 local T={}
-for _,n in ipairs({"Farm","Events","Raids","Sea","Player","SHOP","Settings"})do
+for _,n in ipairs({"Farm","Events","Raids","Sea","Player","Shop","Settings"})do
 T[n]=Window:CreateTab(n,ICON)
 end
-for _,n in ipairs({"Events","Raids","Sea"})do
+for _,n in ipairs({"Raids","Sea"})do
 T[n]:CreateSection(n)
 T[n]:CreateParagraph({Title="Nothing here yet",Content="This tab is ready for your game's "..n.." features."})
 end
 ;(function()
-local ST=T.SHOP
+local ST=T.Shop
 local RS=game:GetService("ReplicatedStorage")
 local TS=game:GetService("TweenService")
 local speed,busy=150,false
@@ -15946,7 +15946,6 @@ local mode={}
 local weapon,fast,faster="Melee",false,false
 local height,bring,bringRange,bringCount=15,false,60,3
 local counted=setmetatable({},{__mode="k"})
-local hitAll,hitRange=false,50
 -- Observation Haki: Saber Expert questline, then buy it from the Instinct Teacher
 local obs={on=false,done=false,killed=false,tries=0,last=nil}
 local KEN_PRICE=750000
@@ -15960,7 +15959,8 @@ if not(obs.on and not obs.done and sea==1 and(stat("Level")or 0)>=300)then retur
 -- boss is done but Beli is short: keep farming until there is enough
 return not(obs.killed and(stat("Beli")or 0)<KEN_PRICE)
 end
-local function farming()return RUN.on and(mode.level or mode.picked or mode.near or obsActive())and not env.CapriPauseFarm end
+local event={smash=false,deliver=false}
+local function farming()return RUN.on and(mode.level or mode.picked or mode.near or event.smash or event.deliver or obsActive())and not env.CapriPauseFarm end
 local function equip()
 local char=player.Character
 local hum=char and char:FindFirstChildOfClass("Humanoid")
@@ -15999,22 +15999,15 @@ end
 end
 end
 end
--- also hit every other enemy close to you, whatever its kind
-local me=hitAll and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-if me then
-local added={}
-for _,e in ipairs(list)do added[e[1]]=true end
-for _,o in ipairs(folder:GetChildren())do
-if not added[o]then
-local h=o:FindFirstChildOfClass("Humanoid")
-local root=o:FindFirstChild("HumanoidRootPart")
-if h and root and h.Health>0 and(root.Position-me.Position).Magnitude<=hitRange then
-list[#list+1]={o,o:FindFirstChild("Head")or root}
-end
-end
-end
-end
 return list
+end
+local function m1(tool)
+tool:Activate()
+pcall(function()
+local vu=game:GetService("VirtualUser")
+vu:CaptureController()
+vu:ClickButton1(Vector2.new(0,0))
+end)
 end
 -- hits go straight to the game's combat remotes; clicking is only used if those are missing
 local function strike(tool,list)
@@ -16027,12 +16020,7 @@ swing:FireServer((fast or faster)and 0 or 0.1)
 hit:FireServer(list[1][2],list)
 return
 end
-tool:Activate()
-pcall(function()
-local vu=game:GetService("VirtualUser")
-vu:CaptureController()
-vu:ClickButton1(Vector2.new(0,0))
-end)
+m1(tool)
 end
 local function tally(seen)
 for o,h in pairs(seen)do
@@ -16054,7 +16042,7 @@ if m:IsDescendantOf(RS)or(start.Position-m:GetPivot().Position).Magnitude>height
 local started=os.clock()
 local checked,health=started,h.Health
 local seen={}
-while h.Health>0 and m.Parent and farming()and(isQuest or not obsActive())and os.clock()-started<60 do
+while h.Health>0 and m.Parent and farming()and(isQuest or not(obsActive()or event.smash or event.deliver))and os.clock()-started<60 do
 local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
 local me=char and char:FindFirstChildOfClass("Humanoid")
@@ -16067,6 +16055,7 @@ if not tool then return"No "..weapon.." found in your backpack"end
 local list=gather(m,anchor)
 for _,e in ipairs(list)do seen[e[1]]=e[1]:FindFirstChildOfClass("Humanoid")end
 strike(tool,list)
+if event.smash then m1(tool)end
 tally(seen)
 if os.clock()-checked>4 then
 if h.Health>=health then return"Hits are not landing. Try a lower farm height"end
@@ -16192,8 +16181,159 @@ end
 task.wait(1)
 return"Saber quest: "..stage
 end
+-- Christmas event
+local ELVES={"boxed snowman","present goon","runaway elf","evil elf"}
+local visited,delivery={},{taken=false,batch=0,tries=0}
+local skip=setmetatable({},{__mode="k"})
+local gifts,scanned={},0
+local function isElf(n)
+n=n:lower()
+for _,e in ipairs(ELVES)do
+if n:find(e,1,true)then return true end
+end
+return false
+end
+local function mine(o)
+for _,p in ipairs(Players:GetPlayers())do
+if p.Character and o:IsDescendantOf(p.Character)then return true end
+end
+return o:IsDescendantOf(player)
+end
+-- every model or part in the world whose name has one of the words
+local function search(words)
+local found={}
+for _,o in ipairs(workspace:GetDescendants())do
+if o:IsA("Model")or o:IsA("BasePart")then
+local n=o.Name:lower()
+for _,w in ipairs(words)do
+if n:find(w,1,true)then
+local parent=o.Parent
+-- keep the whole object, not each of its parts
+if not(parent and parent:IsA("Model")and parent.Name:lower():find(w,1,true))and not mine(o)then
+found[#found+1]=o
+end
+break
+end
+end
+end
+end
+return found
+end
+local function nearest(list,done)
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not root then return end
+local best,dist
+for _,o in ipairs(list)do
+if o.Parent and not done[o]then
+local d=(o:GetPivot().Position-root.Position).Magnitude
+if not dist or d<dist then best,dist=o,d end
+end
+end
+return best
+end
+local function marked(o)
+for _,d in ipairs(o:GetDescendants())do
+if(d:IsA("BillboardGui")or d:IsA("Beam")or d:IsA("Highlight")or d:IsA("ProximityPrompt"))and(not d:IsA("BillboardGui")or d.Enabled)then
+return true
+end
+end
+return false
+end
+-- do whatever this kind of spot needs: prompt, click, or touch
+local function use(o)
+local prompt=o:FindFirstChildWhichIsA("ProximityPrompt",true)
+local click=o:FindFirstChildWhichIsA("ClickDetector",true)
+local part=o:IsA("BasePart")and o or o:FindFirstChildWhichIsA("BasePart",true)
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if prompt and fireproximityprompt then fireproximityprompt(prompt)
+elseif click and fireclickdetector then fireclickdetector(click)
+elseif part and root and firetouchinterest then
+firetouchinterest(root,part,0)
+task.wait(0.1)
+firetouchinterest(root,part,1)
+end
+end
+local function deliverStep()
+local batch=math.floor(os.time()/1800)
+if batch~=delivery.batch then
+delivery.batch,delivery.taken,delivery.tries=batch,false,0
+table.clear(visited)
+end
+local santa=findNpc("santa")
+if not delivery.taken then
+if not santa then return"Go to Christmas Island first (present icon on your compass)"end
+if not goTo(santa)then return"Going to Santa"end
+talk(santa)
+task.wait(1)
+press({"deliver"})
+task.wait(1)
+delivery.taken=true
+return"Asked Santa for gifts"
+end
+local chimneys=search({"chimney"})
+if#chimneys==0 then return"No chimneys found. Use Scan event objects and send the list"end
+local active={}
+for _,c in ipairs(chimneys)do
+if marked(c)then active[#active+1]=c end
+end
+local target=nearest(#active>0 and active or chimneys,visited)
+if not target then return"Delivery round done. Waiting for Santa's next batch"end
+local top=target:GetPivot()
+if not travel(CFrame.new(top.Position+Vector3.new(0,14,0)),farming)then return end
+travel(CFrame.new(top.Position),farming)
+use(target)
+task.wait(1.5)
+visited[target]=true
+end
+local function giftMob()
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+local folder=workspace:FindFirstChild("Enemies")
+if not(root and folder)then return end
+local best,dist
+for _,m in ipairs(folder:GetChildren())do
+local h=m:FindFirstChildOfClass("Humanoid")
+local part=m:FindFirstChild("HumanoidRootPart")
+if h and part and h.Health>0 then
+local d=(part.Position-root.Position).Magnitude
+-- known elves from further away, any other mob only if it is close
+if(d<=80 or(isElf(m.Name)and d<=500))and(not dist or d<dist)then best,dist=m,d end
+end
+end
+return best
+end
+local function smashStep()
+local mob=giftMob()
+if mob then return fight(mob,true)end
+if os.clock()-scanned>5 then scanned,gifts=os.clock(),search({"gift","present"})end
+for i=#gifts,1,-1 do
+if gifts[i]:FindFirstChildOfClass("Humanoid")or gifts[i]:FindFirstAncestor("Enemies")then table.remove(gifts,i)end
+end
+local gift=nearest(gifts,skip)
+if not gift then return"No gifts found nearby. Waiting"end
+local spot=gift:GetPivot().Position+Vector3.new(0,4,0)
+if not travel(CFrame.new(spot),farming)then return end
+local part=gift:IsA("BasePart")and gift or gift:FindFirstChildWhichIsA("BasePart",true)
+local started=os.clock()
+while part and gift.Parent and event.smash and farming()and not giftMob()and os.clock()-started<4 do
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+local tool=equip()
+if not root then return end
+if not tool then return"No "..weapon.." found in your backpack"end
+root.CFrame=CFrame.new(spot,gift:GetPivot().Position+Vector3.new(0,0,0.01))
+root.AssemblyLinearVelocity=Vector3.zero
+strike(tool,{{gift,part}})
+m1(tool)
+task.wait(fast and 0.12 or 0.16)
+end
+-- give the mobs a moment to spawn before moving to the next gift
+local waited=os.clock()
+while event.smash and farming()and not giftMob()and os.clock()-waited<1.5 do task.wait(0.1)end
+skip[gift]=true
+end
 local function step()
 if obsActive()then return obsStep()end
+if event.deliver then return deliverStep()end
+if event.smash then return smashStep()end
 local want
 if mode.level then
 local q=bestQuest()
@@ -16243,8 +16383,6 @@ faster=v
 if v and slight.CurrentValue then slight:Set(false)end
 end})
 FT:CreateSlider({Name="Farm height (higher = safer)",Range={8,40},Increment=1,CurrentValue=15,Callback=function(v)height=v end})
-FT:CreateToggle({Name="Hit all nearby enemies",CurrentValue=false,Callback=function(v)hitAll=v end})
-FT:CreateSlider({Name="Hit range",Range={10,60},Increment=5,CurrentValue=50,Callback=function(v)hitRange=v end})
 FT:CreateSection("Bring Enemies")
 FT:CreateToggle({Name="Bring Enemies",CurrentValue=false,Callback=function(v)bring=v end})
 FT:CreateSlider({Name="Bring range",Range={20,300},Increment=10,CurrentValue=60,Callback=function(v)bringRange=v end})
@@ -16312,6 +16450,7 @@ local Tags=game:GetService("CollectionService")
 local ABILITIES={
 {name="Aura (Haki)",price=25000,level=0,tag="Buso",args={"BuyHaki","Buso"}},
 {name="Sky Jump",price=10000,level=0,tag="Geppo",args={"BuyHaki","Geppo"}},
+{name="Flash Step",price=100000,level=0,tag="Soru",args={"BuyHaki","Soru"}},
 }
 local function stat(name)
 local data=player:FindFirstChild("Data")
@@ -16335,12 +16474,12 @@ if(stat("Beli")or beli)<=beli-a.price then a.done=true end
 if owned(a)then return"You got "..a.name end
 return a.name.." was not given. Check: "..(a.note or"that you meet its requirements")
 end
-T.Farm:CreateSection("Abilities")
+T.Shop:CreateSection("Abilities")
 for _,a in ipairs(ABILITIES)do
-T.Farm:CreateToggle({Name="Auto get "..a.name,CurrentValue=false,Callback=function(v)a.auto=v a.last=nil end})
+T.Shop:CreateToggle({Name="Auto get "..a.name,CurrentValue=false,Callback=function(v)a.auto=v a.last=nil end})
 end
 local warned=false
-obs.toggle=T.Farm:CreateToggle({Name="Auto get Observation Haki",CurrentValue=false,Callback=function(v)
+obs.toggle=T.Shop:CreateToggle({Name="Auto get Observation Haki",CurrentValue=false,Callback=function(v)
 obs.on=v
 if not v then return end
 obs.done,obs.tries,obs.last,warned=false,0,nil,false
@@ -16404,15 +16543,79 @@ end
 for s=1,3 do
 if not sea or sea==s then
 for _,group in ipairs(SHOP[s])do
-T.SHOP:CreateSection(group[1].." (Sea "..s..")")
+T.Shop:CreateSection(group[1].." (Sea "..s..")")
 for _,it in ipairs(group[2])do
-T.SHOP:CreateButton({Name=it.name.." - "..it.price,Callback=function()
+T.Shop:CreateButton({Name=it.name.." - "..it.price,Callback=function()
 Rayfield:Notify({Title="Shop",Content=buy(it),Duration=5})
 end})
 end
 end
 end
 end
+end
+do
+local START,STOP,EVERY=1798606800,1799038800,14400 -- 30 Dec 05:00 UTC to 4 Jan 05:00 UTC
+local alert=true
+local function nextDrop(now)
+local t=START+math.max(0,math.floor((now-START)/EVERY)+1)*EVERY
+if now<START then t=START end
+if t<STOP then return t end
+end
+local function info()
+local now=os.time()
+local t=nextDrop(now)
+if not t then return"No more present drops. The event is ending or over",nil end
+local left=t-now
+return string.format("In %dh %02dm %02ds, at %s Philippine time",left//3600,left%3600//60,left%60,os.date("!%b %d %I:%M %p",t+8*3600)),left
+end
+local ET=T.Events
+ET:CreateSection("Christmas Presents")
+local label=ET:CreateParagraph({Title="Next present drop",Content=(info())})
+ET:CreateToggle({Name="Alert 5 and 1 min before",CurrentValue=true,Callback=function(v)alert=v end})
+ET:CreateSection("Christmas Tasks")
+local deliver,smash
+deliver=ET:CreateToggle({Name="Auto Deliver gifts",CurrentValue=false,Callback=function(v)
+event.deliver=v
+if v then
+delivery.batch=0
+if smash.CurrentValue then smash:Set(false)end
+end
+end})
+smash=ET:CreateToggle({Name="Auto break gifts + elves",CurrentValue=false,Callback=function(v)
+event.smash=v
+if v then
+table.clear(skip)
+if deliver.CurrentValue then deliver:Set(false)end
+end
+end})
+ET:CreateButton({Name="Scan event objects",Callback=function()
+local lines={}
+for _,o in ipairs(search({"chimney","gift","present","santa","elf","christmas"}))do
+lines[#lines+1]=o:GetFullName()
+if#lines>=200 then break end
+end
+local text=table.concat(lines,"\n")
+if setclipboard then setclipboard(text)end
+print(text)
+Rayfield:Notify({Title="Scan",Content=#lines.." objects found. List "..(setclipboard and"copied"or"printed to console"),Duration=6})
+end})
+task.spawn(function()
+local warnedFor={}
+while RUN.on do
+local text,left=info()
+if label then label:Set(text)end
+if alert and left then
+for _,mark in ipairs({300,60})do
+local key=nextDrop(os.time())..":"..mark
+if left<=mark and left>mark-30 and not warnedFor[key]then
+warnedFor[key]=true
+Rayfield:Notify({Title="Christmas present",Content="Drops in "..(mark//60).." min at the big tree on Christmas Island",Duration=10})
+end
+end
+end
+task.wait(1)
+end
+end)
 end
 end)()
 X.C.buildTab(Window,ICON)
