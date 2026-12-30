@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.15"
+local CAPRI_VERSION="11.16"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16708,6 +16708,40 @@ task.wait(0.1)
 firetouchinterest(root,part,1)
 end
 end
+function delivery.fly(goal,alive)
+local char=player.Character
+local root=char and char:FindFirstChild("HumanoidRootPart")
+if not root then return false end
+local parts={}
+local noclip=RunService.Stepped:Connect(function()
+for _,p in ipairs(char:GetDescendants())do
+if p:IsA("BasePart")and p.CanCollide then parts[p]=true p.CanCollide=false end
+end
+root.AssemblyLinearVelocity=Vector3.zero
+end)
+local function glide(to)
+local left=(to.Position-root.Position).Magnitude
+if left<1 then return true end
+local rate=math.min(speed,left<60 and 40 or 150)
+local tw=TS:Create(root,TweenInfo.new(left/rate,Enum.EasingStyle.Linear),{CFrame=to})
+tw:Play()
+while tw.PlaybackState~=Enum.PlaybackState.Completed and tw.PlaybackState~=Enum.PlaybackState.Cancelled do
+if not alive()or not root.Parent then tw:Cancel()return false end
+task.wait(0.1)
+end
+return true
+end
+local from,to=root.Position,goal.Position
+local ok=true
+if(to-from).Magnitude>250 then
+local high=math.max(from.Y,to.Y)+150
+ok=glide(CFrame.new(from.X,high,from.Z))and glide(CFrame.new(to.X,high,to.Z))
+end
+ok=ok and glide(goal)
+noclip:Disconnect()
+for p in pairs(parts)do pcall(function()p.CanCollide=true end)end
+return ok and root.Parent~=nil and(to-root.Position).Magnitude<12
+end
 -- the North Pole is where Santa Claus and the Tree Elf stand
 function delivery.pole()
 local npc=findNpc("santa claus","tree elf")
@@ -16745,9 +16779,10 @@ local root=player.Character and player.Character:FindFirstChild("HumanoidRootPar
 if not root then return end
 local pole=delivery.pole()
 if pole and(root.Position-pole).Magnitude>900 then
-travel(CFrame.new(pole+Vector3.new(0,40,0)),farming)
+delivery.fly(CFrame.new(pole+Vector3.new(0,40,0)),farming)
 return"Going to the North Pole"
 end
+if not pole then return"Go to the North Pole with the gift icon on your compass"end
 local chimneys=search({"chimney"})
 if pole then
 for i=#chimneys,1,-1 do
@@ -16771,22 +16806,30 @@ task.wait(5)
 return"Every chimney here has been entered. Waiting"
 end
 local top=target:GetPivot().Position
-if not travel(CFrame.new(top+Vector3.new(0,14,0)),farming)then return end
-travel(CFrame.new(top),farming)
-use(target)
-task.wait(1.5)
+local lip=top
+if target:IsA("Model")then
+local cf,size=target:GetBoundingBox()
+lip=Vector3.new(cf.Position.X,cf.Position.Y+size.Y/2,cf.Position.Z)
+elseif target:IsA("BasePart")then
+lip=top+Vector3.new(0,target.Size.Y/2,0)
+end
 local function inside()
 local r=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 return r and((r.Position-top).Magnitude>25 or delivery.near({"fireplace"},100)~=nil)
 end
-if not inside()then
--- jump down the chimney from just above it
+if not delivery.fly(CFrame.new(lip+Vector3.new(0,10,0)),farming)then return end
+task.wait(1) -- settle above the opening
+-- lower one stud at a time so the game registers the chimney
+for y=10,-6,-1 do
 local r=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-if not r then return end
-r.CFrame=CFrame.new(top+Vector3.new(0,6,0))
-r.AssemblyLinearVelocity=Vector3.new(0,-20,0)
-task.wait(2)
+if not(r and event.deliver and farming())then return end
+if inside()then break end
+r.CFrame=CFrame.new(lip+Vector3.new(0,y,0))
+r.AssemblyLinearVelocity=Vector3.zero
+if y==2 or y==-4 then use(target)end
+task.wait(0.15)
 end
+task.wait(2.5) -- give the house time to load
 if delivery.says({"delivered all your"})then delivery.done=batch return"All gifts delivered. Waiting for the next batch"end
 if delivery.says({"nobody's home"})then delivery.mark(delivery.empty,top,35)return end
 if not inside()then delivery.mark(delivery.empty,top,60)return"Could not get down that chimney. Trying the next one"end
@@ -16855,18 +16898,18 @@ end
 end
 function delivery.interact(o)
 if o then
-if not travel(o:GetPivot()*CFrame.new(0,0,-4),farming)then return end
+if not delivery.fly(o:GetPivot()*CFrame.new(0,0,-4),farming)then return end
 use(o)
 talk(o)
 end
 delivery.prompts(20)
 for _=1,4 do
 task.wait(0.8)
-press({"special delivery","hand over","deliver","give","interact"})
+if delivery.dialogue()then delivery.advance()else press({"special delivery","hand over","deliver"})end
 end
 end
 function delivery.cannon(cannon)
-if not travel(cannon:GetPivot()*CFrame.new(0,3,4),farming)then return end
+if not delivery.fly(cannon:GetPivot()*CFrame.new(0,3,4),farming)then return end
 use(cannon)
 task.wait(1)
 local target
@@ -16928,50 +16971,94 @@ if o:IsA("GuiObject")and o.Name:lower():find("dialog",1,true)and o.Visible then 
 end
 return false
 end
+-- clicks the next choice or message in the dialogue box, like a player would
+function delivery.advance()
+local pg=player:FindFirstChildOfClass("PlayerGui")
+local main=pg and pg:FindFirstChild("Main")
+local box
+for _,o in ipairs(main and main:GetChildren()or{})do
+if o:IsA("GuiObject")and o.Name:lower():find("dialog",1,true)and o.Visible then box=o break end
+end
+if not box then return false end
+local function words(o)
+local t=(o:IsA("TextButton")or o:IsA("TextLabel"))and o.Text or""
+for _,d in ipairs(o:GetDescendants())do
+if d:IsA("TextLabel")or d:IsA("TextButton")then t=t.." "..d.Text end
+end
+return t:lower()
+end
+local choices={}
+for _,o in ipairs(box:GetDescendants())do
+if o:IsA("GuiButton")and shown(o)and o.AbsoluteSize.X>0 then
+local t=words(o)
+local quit=false
+for _,w in ipairs({"goodbye","bye","nevermind","never mind","no thanks","cancel","not now","close"})do
+if t:find(w,1,true)then quit=true end
+end
+if not quit then choices[#choices+1]={b=o,t=t}end
+end
+end
+table.sort(choices,function(a,b)return a.b.AbsolutePosition.Y<b.b.AbsolutePosition.Y end)
+local pick
+for _,w in ipairs({"special delivery","one present","hand over","deliver","give","present","yes","sure","continue","next"})do
+for _,c in ipairs(choices)do
+if not pick and c.t:find(w,1,true)then pick=c.b end
+end
+end
+pick=pick or(choices[1]and choices[1].b)or box
+local c=pick.AbsolutePosition+pick.AbsoluteSize/2+GuiService:GetGuiInset()
+click(c.X,c.Y)
+return true
+end
 function delivery.skip()
 local till=os.clock()+40
 while(delivery.cutscene()or delivery.dialogue())and event.deliver and os.clock()<till do
-if not(delivery.dialogue()and press({"special delivery","hand over","deliver","give"}))then
+if not delivery.advance()then
 local cam=workspace.CurrentCamera
 if cam then click(cam.ViewportSize.X*0.5,cam.ViewportSize.Y*0.8)end
 end
-task.wait(0.35)
+task.wait(0.6)
 end
 end
 function delivery.waitCutscene()
 task.wait(0.8)
 delivery.skip()
 end
--- walk into the fireplace until the game puts you back outside
+-- walk into the fireplace until the game puts you back outside. Never flies out
+-- through the walls: if it does not work, it returns false and is tried again
 function delivery.leave(entry)
 delivery.skip()
-local out=delivery.near({"fireplace"},200)or delivery.near({"chimney"},120)
 local function root()return player.Character and player.Character:FindFirstChild("HumanoidRootPart")end
+local out=delivery.near({"fireplace"},200)
 if not out then
-return travel(CFrame.new(entry+Vector3.new(0,14,0)),farming)
+local r=root()
+return r~=nil and(r.Position-entry).Magnitude<=200
 end
 local at=out:GetPivot().Position
-for _=1,5 do
+for _=1,4 do
 local r=root()
 if not(r and event.deliver)then return false end
 if(r.Position-at).Magnitude>60 then return true end
-travel(CFrame.new(at),farming)
+if delivery.fly(out:GetPivot()*CFrame.new(0,1,4),farming)then
+local hum=player.Character:FindFirstChildOfClass("Humanoid")
+if hum then hum:MoveTo(at)end
+task.wait(1)
 r=root()
-if r and(r.Position-at).Magnitude<=15 then
+if r and(r.Position-at).Magnitude<=60 then
+r.CFrame=CFrame.new(at+Vector3.new(0,1,0))
 use(out)
 if firetouchinterest then
 for _,p in ipairs(out:GetDescendants())do
 if p:IsA("BasePart")then firetouchinterest(r,p,0)firetouchinterest(r,p,1)end
 end
 end
-local hum=player.Character:FindFirstChildOfClass("Humanoid")
-if hum then hum:MoveTo(at)end
+if delivery.dialogue()then delivery.advance()end
 end
-task.wait(1.5)
+end
+task.wait(2)
 end
 local r=root()
-if r and(r.Position-at).Magnitude>60 then return true end
-return travel(CFrame.new(entry+Vector3.new(0,14,0)),farming)
+return r~=nil and(r.Position-at).Magnitude>60
 end
 -- chain fight: wait just above the NPC until the cutscene or dialogue starts
 function delivery.chains(npc,done)
@@ -16985,12 +17072,12 @@ root.AssemblyLinearVelocity=Vector3.zero
 task.wait()
 end
 -- back down to talk
-if npc.Parent then travel(npc:GetPivot()*CFrame.new(0,0,-4),farming)end
+if npc.Parent then delivery.fly(npc:GetPivot()*CFrame.new(0,0,-4),farming)end
 delivery.waitCutscene()
 end
 -- real M1 only, no remote hits, so the butler sees the vase break
 function delivery.vase(vase)
-if not travel(vase:GetPivot()*CFrame.new(0,0,3),farming)then return end
+if not delivery.fly(vase:GetPivot()*CFrame.new(0,0,3),farming)then return end
 for _=1,6 do
 local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 if not(root and vase.Parent and event.deliver)then break end
@@ -17004,6 +17091,7 @@ end
 -- one routine per gift recipient; anything unrecognised uses the general logic
 delivery.jobs={
 {"fruit",{"fruit dealer"}},
+{"jack",{"dapper"}},
 {"snow",{"little flake","mrs. snow","mr. snow","snowman"}},
 {"tyrant",{"tyrant"}},
 {"boat",{"boat dealer"}},
@@ -17049,6 +17137,7 @@ end
 -- what each one says or shows when he got the wrong thing
 delivery.wrong={
 fruit={"coal"},
+jack={"calendar","calender"},
 snow={"cousin","melt"},
 boat={"cleaning"},
 rich={"sock"},
@@ -17077,7 +17166,6 @@ ctx.sent=true
 local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 ctx.hp=ctx.hp or(h and h.Health)
 delivery.interact(npc)
-press({"one present","hand over","bauble","give"})
 delivery.waitCutscene()
 return true
 end
@@ -17090,9 +17178,10 @@ local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 if(job=="boat"or job=="rich"or job=="zero")and ctx.hp and h and h.Health<ctx.hp-20 then ctx.bad=true end
 local foe=closest(delivery.hostile,120)
 -- snowmen and overtime elves: only the ones that turned up after we arrived
-if not foe and ctx.bad and(job=="snow"or job=="jingle")then
+if not foe and ctx.bad and(job=="snow"or job=="jingle"or job=="jack")then
 foe=closest(function(m)
 if ctx.family[m]then return false end
+if job=="jack"then return m~=ctx.npc end -- his summons, whatever they are named
 if job=="jingle"then return isElf(m.Name)end
 return m.Name:lower():find("snow",1,true)~=nil
 end,150)
@@ -17106,7 +17195,7 @@ if j[1]==job then
 npc=delivery.named(j[2])
 if not npc and j[3]then
 local at=delivery.sign(j[3])
-if at and travel(CFrame.new(at+Vector3.new(0,3,0)),farming)then npc=delivery.resident()end
+if at and delivery.fly(CFrame.new(at+Vector3.new(0,3,0)),farming)then npc=delivery.resident()end
 end
 end
 end
@@ -17116,7 +17205,7 @@ end
 if job=="inspector"and ctx.sent then
 local button=delivery.redButton()
 if button then
-if travel(button:GetPivot()*CFrame.new(0,3,0),farming)then
+if delivery.fly(button:GetPivot()*CFrame.new(0,3,0),farming)then
 use(button)
 delivery.waitCutscene()
 end
@@ -17133,7 +17222,7 @@ local rich=delivery.named({"spoiled","rich man"},150)
 if butler then delivery.clear(butler)end
 if rich then delivery.clear(rich)end
 return
-elseif job=="snow"or job=="jingle"or job=="fruit"then
+elseif job=="snow"or job=="jingle"or job=="fruit"or job=="jack"then
 task.wait(0.4) -- waiting for them to appear
 return
 end
@@ -17141,7 +17230,7 @@ end
 if job=="snow"then
 local nose=delivery.near({"carrot"},120)
 if nose and not ctx.nose then
-if travel(nose:GetPivot()*CFrame.new(0,0,-3),farming)then use(nose)ctx.nose=true task.wait(0.5)end
+if delivery.fly(nose:GetPivot()*CFrame.new(0,0,-3),farming)then use(nose)ctx.nose=true task.wait(0.5)end
 return
 end
 npc=delivery.named({"little flake","flake"},120)or npc
@@ -17162,7 +17251,7 @@ return
 end
 elseif job=="rich"then
 local vase=delivery.near({"vase"},150)
-if vase and travel(vase:GetPivot()*CFrame.new(0,0,3),farming)then
+if vase and delivery.fly(vase:GetPivot()*CFrame.new(0,0,3),farming)then
 use(vase)
 if not vase:FindFirstChildWhichIsA("ClickDetector",true)then delivery.vase(vase)end
 task.wait(1) -- let the butler walk over to it
@@ -17296,7 +17385,7 @@ delivery.cannon(delivery.near({"cannon"},150))
 talked=0
 elseif name:find("inspector",1,true)and delivery.says({"wanted"})then
 local button=delivery.near({"button"},250)
-if button and travel(button:GetPivot()*CFrame.new(0,3,0),farming)then use(button)end
+if button and delivery.fly(button:GetPivot()*CFrame.new(0,3,0),farming)then use(button)end
 delivery.interact(delivery.resident())
 delivery.waitCutscene()
 elseif os.clock()-talked>3 then
