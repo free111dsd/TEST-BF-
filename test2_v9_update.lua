@@ -285,6 +285,33 @@ label(b,p.Name,30)
 text("TextLabel",{Position=UDim2.new(1,-24,0,0),Size=UDim2.fromOffset(18,32),Text=">"},b,"accent")
 b.MouseButton1Click:Connect(function()task.spawn(p.Callback)end)
 end
+function T:CreateDropdown(p)
+local b=row(32,"TextButton")
+b.Text=""
+local head=label(b,p.Name,30)
+local arrow=text("TextLabel",{Position=UDim2.new(1,-24,0,0),Size=UDim2.fromOffset(18,32),Text="v"},b,"accent")
+local holder=row(180,"ScrollingFrame")
+holder.Visible,holder.ScrollBarThickness=false,4
+holder.CanvasSize,holder.AutomaticCanvasSize=UDim2.new(),Enum.AutomaticSize.Y
+list(holder,2)
+local picked,count={},0
+for _,o in ipairs(p.Options)do
+local item=text("TextButton",{Size=UDim2.new(1,-6,0,26),TextXAlignment=Enum.TextXAlignment.Left},holder,"text",12)
+local function show()item.Text=(picked[o.Value]and" [x] "or" [ ] ")..o.Text end
+show()
+item.MouseButton1Click:Connect(function()
+picked[o.Value]=not picked[o.Value]or nil
+count+=picked[o.Value]and 1 or-1
+head.Text=p.Name..(count>0 and(" ("..count..")")or"")
+show()
+p.Callback(o.Value,picked[o.Value]==true)
+end)
+end
+b.MouseButton1Click:Connect(function()
+holder.Visible=not holder.Visible
+arrow.Text=holder.Visible and"^"or"v"
+end)
+end
 function T:CreateToggle(p)
 local f=row(32)
 label(f,p.Name,54)
@@ -15784,47 +15811,76 @@ end
 end
 end
 end
-local function equip()
+local function equip(kind)
 local char=player.Character
 local hum=char and char:FindFirstChildOfClass("Humanoid")
 if not hum then return end
 local held=char:FindFirstChildOfClass("Tool")
-if held and held.ToolTip=="Melee"then return held end
+if held and held.ToolTip==kindthen return held end
 for _,t in ipairs(player.Backpack:GetChildren())do
-if t:IsA("Tool")and t.ToolTip=="Melee"then hum:EquipTool(t)return t end
+if t:IsA("Tool")and t.ToolTip==kindthen hum:EquipTool(t)return t end
 end
 return held
 end
-local mode={}
+local mode,levelOf={},{}
+local height,back,fast,sword=12,4,false,false
+local function spot(m)
+local c=m:GetPivot().Position
+local look=m:GetPivot().LookVector
+local flat=Vector3.new(look.X,0,look.Z)
+flat=flat.Magnitude>0.1 and flat.Unit or Vector3.new(0,0,-1)
+local pos=c-flat*back+Vector3.new(0,height,0)
+if back<1 then return CFrame.new(pos)end
+return CFrame.lookAt(pos,Vector3.new(c.X,pos.Y,c.Z))
+end
 local function farming()return RUN.on and(mode.level or mode.picked or mode.near)and not env.CapriPauseFarm end
 local function fight(m)
 local h=m:FindFirstChildOfClass("Humanoid")
-if not travel(m:GetPivot()*CFrame.new(0,8,0),farming)then return end
+travel(spot(m),farming)
+local r0=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not r0 or(r0.Position-m:GetPivot().Position).Magnitude>100 then return end
 local started=os.clock()
 while h and h.Health>0 and m.Parent and farming()and os.clock()-started<60 do
 local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
 local me=char and char:FindFirstChildOfClass("Humanoid")
 if not(root and me and me.Health>0)then break end
-root.CFrame=m:GetPivot()*CFrame.new(0,8,0)
+root.CFrame=spot(m)
 root.AssemblyLinearVelocity=Vector3.zero
-local tool=equip()
-if tool then tool:Activate()end
-task.wait(0.15)
+local tool=equip(sword and"Sword"or"Melee")
+if tool then
+tool:Activate()
+pcall(function()
+local vu=game:GetService("VirtualUser")
+vu:CaptureController()
+vu:ClickButton1(Vector2.new(0,0))
+end)
+end
+task.wait(fast and 0.11 or 0.15)
 end
 end
 local function step()
 local want
 if mode.level then
 local q=bestQuest()
-if not q then return"No quest found for your level on this sea"end
-if not questActive(q.enemy)then
+local target=q and q.enemy
+if not target then
+local data=player:FindFirstChild("Data")
+local lv=data and data:FindFirstChild("Level")
+if not lv then return"Could not read your level"end
+local top=0
+for n,need in pairs(levelOf)do
+if need<=lv.Value and need>top then top,target=need,n end
+end
+end
+if not target then return"No enemy found for your level on this sea"end
+if q and not questActive(q.enemy)then
 local cf=giver(q.req)
-if cf and not travel(cf,farming)then return end
+if cf then travel(cf,farming)end
 invoke("StartQuest",q.name,q.index)
 task.wait(1)
 end
-want=function(n)return n==q.enemy end
+want=function(n)return n==target end
 elseif mode.picked then
 if not next(chosen)then return"Turn on at least one enemy"end
 want=function(n)return chosen[n]==true end
@@ -15842,10 +15898,22 @@ FT:CreateParagraph({Title="Current sea",Content=sea and("Sea "..sea)or"Not detec
 FT:CreateToggle({Name="Auto Farm Nearest",CurrentValue=false,Callback=function(v)mode.near=v end})
 FT:CreateToggle({Name="Auto Level",CurrentValue=false,Callback=function(v)mode.level=v end})
 FT:CreateToggle({Name="Farm Selected Enemies",CurrentValue=false,Callback=function(v)mode.picked=v end})
-FT:CreateSection("Enemies"..(sea and(" (Sea "..sea..")")or""))
-for _,n in ipairs(names)do
-FT:CreateToggle({Name=n,CurrentValue=false,Callback=function(v)chosen[n]=v or nil end})
+local LEVELS={
+"5,14,20,35,45,60,75,90,105,120,150,175,190,210,250,275,300,325,375,400,450,475,525,550,625,650",
+"700,725,775,800,875,900,950,975,1000,1050,1100,1125,1175,1200,1250,1275,1300,1325,1350,1375,1425,1450",
+"1500,1525,1575,1600,1625,1650,1700,1725,1775,1800,1825,1850,1900,1925,1975,2000,2025,2050,2075,2100,2125,2150,2200,2225,2250,2275,2300,2325,2350,2375,2400,2425,2450,2475,2500,2525"}
+local options={}
+for lv in(LEVELS[sea]or""):gmatch("%d+")do
+local n=names[#options+1]
+levelOf[n]=tonumber(lv)
+options[#options+1]={Value=n,Text="Lv. "..lv.."  "..n}
 end
+FT:CreateDropdown({Name="Enemy list",Options=options,Callback=function(n,v)chosen[n]=v or nil end})
+FT:CreateToggle({Name="Use sword (off = melee)",CurrentValue=false,Callback=function(v)sword=v end})
+FT:CreateToggle({Name="Slightly faster M1",CurrentValue=false,Callback=function(v)fast=v end})
+T.Player:CreateSection("Farm position")
+T.Player:CreateSlider({Name="Height above enemy",Range={0,30},Increment=1,CurrentValue=12,Callback=function(v)height=v end})
+T.Player:CreateSlider({Name="Distance behind enemy",Range={0,30},Increment=1,CurrentValue=4,Callback=function(v)back=v end})
 task.spawn(function()
 local last
 while RUN.on do
