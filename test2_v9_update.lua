@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="10.8"
+local CAPRI_VERSION="10.9"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16107,6 +16107,42 @@ end
 end
 return list
 end
+-- NPCs you can talk to: everything in the NPCs folder, plus the event ones by name
+local function npcName(n)
+n=n:lower()
+return n:find("santa",1,true)or n:find("greedy elf",1,true)or n:find("magic elf",1,true)or n:find("tree elf",1,true)
+end
+local npcList,npcAt={},-10
+local function npcs()
+if os.clock()-npcAt>5 then
+npcAt,npcList=os.clock(),{}
+local folder=workspace:FindFirstChild("NPCs")
+for _,m in ipairs(folder and folder:GetChildren()or{})do
+if m:IsA("Model")then npcList[#npcList+1]=m end
+end
+for _,o in ipairs(workspace:GetDescendants())do
+if o:IsA("Model")and npcName(o.Name)and not(folder and o:IsDescendantOf(folder))then npcList[#npcList+1]=o end
+end
+end
+return npcList
+end
+local function nearNpc(pos,range)
+for _,m in ipairs(npcs())do
+if m.Parent and(m:GetPivot().Position-pos).Magnitude<=range then return true end
+end
+return false
+end
+-- keep the pointer well away from any NPC on screen
+local function besideNpc(cam,x,y)
+local gap=cam.ViewportSize.Y*0.18
+for _,m in ipairs(npcs())do
+if m.Parent then
+local v,on=cam:WorldToViewportPoint(m:GetPivot().Position)
+if on and v.Z<150 and(Vector2.new(v.X,v.Y)-Vector2.new(x,y)).Magnitude<gap then return true end
+end
+end
+return false
+end
 -- would a click at this spot on the screen land on an NPC?
 local function onNpc(cam,x,y)
 local rp=RaycastParams.new()
@@ -16125,14 +16161,14 @@ o=o.Parent
 end
 return false
 end
-local CLICK_SPOTS={{0.82,0.4},{0.7,0.25},{0.82,0.18},{0.3,0.18}}
+local CLICK_SPOTS={{0.82,0.4},{0.7,0.25},{0.82,0.18},{0.3,0.18},{0.18,0.4},{0.5,0.08}}
 local function m1(tool)
 tool:Activate()
 local cam=workspace.CurrentCamera
 if VIM and cam then
 for _,p in ipairs(CLICK_SPOTS)do
 local x,y=cam.ViewportSize.X*p[1],cam.ViewportSize.Y*p[2]
-if not onNpc(cam,x,y)then click(x,y)return end
+if not onNpc(cam,x,y)and not besideNpc(cam,x,y)then click(x,y)return end
 end
 -- an NPC fills every spot: skip the click rather than open its dialog
 return
@@ -16453,7 +16489,14 @@ return false
 end
 local function isGift(o)
 if not o.Parent or o:FindFirstChildOfClass("Humanoid")or o:FindFirstAncestor("Enemies")or o:FindFirstAncestor("NPCs")then return false end
-local _,size=box(o)
+-- never a sack or present that is part of an NPC, or right beside one
+local p=o
+while p and p~=workspace do
+if npcName(p.Name)or p:IsA("Model")and p:FindFirstChildOfClass("Humanoid")then return false end
+p=p.Parent
+end
+local cf,size=box(o)
+if nearNpc(cf.Position,15)then return false end
 -- bigger than this is scenery or a folder of boxes, not one box
 return size.Magnitude<=40 and visible(o)
 end
