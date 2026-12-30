@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.9"
+local CAPRI_VERSION="11.10"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -15906,6 +15906,61 @@ local left=e-os.time()
 if left<=0 then return "Ready now" end
 return string.format("Ends %s (%d:%02d:%02d left)",os.date("%I:%M %p",e),left//3600,left%3600//60,left%60)
 end
+-- everything clickable or readable the game is showing right now (the hub's own UI is left out)
+local function onScreen()
+local found={}
+local pg=player:FindFirstChildOfClass("PlayerGui")
+for _,o in ipairs(pg and pg:GetDescendants()or{})do
+if(o:IsA("GuiButton")or o:IsA("TextLabel"))and shown(o)and not o:FindFirstAncestor("Rayfield")
+and not o:FindFirstAncestor("CapriUI")then found[o]=true end
+end
+return found
+end
+-- waits for something with one of the words to appear that was not there before talking
+local function appeared(old,words,secs)
+local untilTime=os.clock()+secs
+repeat
+local now=onScreen()
+for _,word in ipairs(words)do
+for o in pairs(now)do
+if not old[o]then
+local text=(o:IsA("TextLabel")or o:IsA("TextButton"))and o.Text or""
+if(o.Name.." "..text):lower():find(word,1,true)then
+return o:FindFirstAncestorWhichIsA("GuiButton")or o
+end
+end
+end
+end
+task.wait(0.25)
+until os.clock()>untilTime
+end
+-- press it silently first; click it for real only if that changed nothing
+local function choose(b,worked)
+if firesignal and b:IsA("GuiButton")then
+pcall(firesignal,b.Activated)
+pcall(firesignal,b.MouseButton1Click)
+local untilTime=os.clock()+2
+repeat task.wait(0.25)until worked()or os.clock()>untilTime
+end
+if worked()or not shown(b)then return end
+local c=b.AbsolutePosition+b.AbsoluteSize/2
+local screen=b:FindFirstAncestorWhichIsA("ScreenGui")
+if not(screen and screen.IgnoreGuiInset)then c+=GuiService:GetGuiInset()end
+click(c.X,c.Y)
+task.wait(1.5)
+end
+local function beli()
+local data=player:FindFirstChild("Data")
+local v=data and data:FindFirstChild("Beli")
+return v and v.Value or 0
+end
+-- turn the camera to him so a click on the screen can reach him
+local function face(npc)
+local cam=workspace.CurrentCamera
+local at=npc:GetPivot()
+if cam then cam.CFrame=CFrame.lookAt(at.Position+at.LookVector*12+Vector3.new(0,4,0),at.Position)end
+task.wait(0.3)
+end
 local function roll(key,alive)
 local npc=findZioles()
 local town=not npc and middleTown()
@@ -15917,26 +15972,43 @@ npc=findZioles()
 end
 if not npc then return false,"Zioles not found on this sea" end
 if not travel(npc:GetPivot()*CFrame.new(0,0,-5),alive)then return false,"Could not reach Zioles" end
-local before=fruits()
+local before,money=fruits(),beli()
+local festive=key=="festive"
+local words=festive and{"festive","winter","christmas"}or{"random fruit"}
+local function rolled()return fruits()>before or(not festive and beli()<money)end
+local old=onScreen()
+local option
+for _=1,3 do
+if not alive()then return false,"Stopped"end
+face(npc)
 talk(npc)
-task.wait(1)
-if key=="festive"then
-press({"festive","winter","christmas"})
-else
-press({"random fruit","blox fruit gacha","normal"})
+option=appeared(old,words,4)
+if option then break end
 end
-task.wait(1)
-local bought=press({"purchasebutton","purchase"})
-task.wait(4)
-if fruits()>before then return true,"Rolled a fruit" end
-if not bought and key=="normal"then
+local buy
+if option then
+
+choose(option,function()return appeared(old,{"purchase"},0)~=nil end)
+buy=appeared(old,{"purchasebutton","purchase"},5)
+if buy then choose(buy,function()return rolled()or not shown(buy)end)end
+end
+local untilTime=os.clock()+8
+while not rolled()and buy and os.clock()<untilTime do task.wait(0.5)end
+if rolled()then return true,"Rolled a fruit"end
+if not festive and not buy then
 local ok,res=invoke("Cousin","Buy")
 task.wait(3)
-if fruits()>before or(ok and(res==1 or res==true))then return true,"Rolled a fruit" end
-return false,tostring(res),parseTime(res)
+if rolled()or(ok and(res==1 or res==true))then return true,"Rolled a fruit"end
 end
 local text=screenText()
-return false,bought and"Pressed Purchase but no new fruit seen"or"Purchase button not found",parseTime(text)
+local wait=parseTime(text)
+if wait then return false,"On cooldown",wait end
+local seen={}
+for o in pairs(onScreen())do
+if not old[o]and(o:IsA("TextLabel")or o:IsA("TextButton"))and o.Text~=""and#seen<8 then seen[#seen+1]=o.Text end
+end
+local where=not option and"the gacha option"or not buy and"the Purchase button"or"a new fruit after Purchase"
+return false,"Could not get "..where..". New on screen: "..(#seen>0 and table.concat(seen," | ")or"nothing")
 end
 local paused={}
 local function pause(key,v)
