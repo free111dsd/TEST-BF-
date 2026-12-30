@@ -15943,9 +15943,10 @@ end
 end
 end
 local mode={}
-local weapon,fast="Melee",false
+local weapon,fast,faster="Melee",false,false
 local height,bring,bringRange,bringCount=15,false,60,3
 local counted=setmetatable({},{__mode="k"})
+local hitAll,hitRange=false,50
 local function farming()return RUN.on and(mode.level or mode.picked or mode.near)and not env.CapriPauseFarm end
 local function equip()
 local char=player.Character
@@ -15969,7 +15970,8 @@ end
 local function gather(m,anchor)
 local list={{m,m:FindFirstChild("Head")or m:FindFirstChild("HumanoidRootPart")}}
 local folder=workspace:FindFirstChild("Enemies")
-if not(bring and folder)then return list end
+if not folder then return list end
+if bring then
 local main=m:FindFirstChild("HumanoidRootPart")
 if main then pull(main,anchor)end
 local kind=clean(m.Name)
@@ -15983,6 +15985,22 @@ list[#list+1]={o,o:FindFirstChild("Head")or root}
 end
 end
 end
+end
+-- also hit every other enemy close to you, whatever its kind
+local me=hitAll and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if me then
+local added={}
+for _,e in ipairs(list)do added[e[1]]=true end
+for _,o in ipairs(folder:GetChildren())do
+if not added[o]then
+local h=o:FindFirstChildOfClass("Humanoid")
+local root=o:FindFirstChild("HumanoidRootPart")
+if h and root and h.Health>0 and(root.Position-me.Position).Magnitude<=hitRange then
+list[#list+1]={o,o:FindFirstChild("Head")or root}
+end
+end
+end
+end
 return list
 end
 -- hits go straight to the game's combat remotes; clicking is only used if those are missing
@@ -15992,7 +16010,7 @@ local net=mods and mods:FindFirstChild("Net")
 local swing=net and net:FindFirstChild("RE/RegisterAttack")
 local hit=net and net:FindFirstChild("RE/RegisterHit")
 if swing and hit and list[1][2]then
-swing:FireServer(fast and 0 or 0.1)
+swing:FireServer((fast or faster)and 0 or 0.1)
 hit:FireServer(list[1][2],list)
 return
 end
@@ -16041,7 +16059,7 @@ if os.clock()-checked>4 then
 if h.Health>=health then return"Hits are not landing. Try a lower farm height"end
 checked,health=os.clock(),h.Health
 end
-task.wait(fast and 0.12 or 0.16)
+task.wait(faster and 0.1 or fast and 0.12 or 0.16)
 end
 tally(seen)
 end
@@ -16086,7 +16104,10 @@ FT:CreateMultiSearch({Name="Enemy list",Options=options,Callback=function(n,v)ch
 FT:CreateSection("Attack")
 FT:CreateDropdown({Name="Weapon",Options={"Melee","Sword"},CurrentOption={"Melee"},Callback=function(v)weapon=v[1]end})
 FT:CreateToggle({Name="Slightly faster attack",CurrentValue=false,Callback=function(v)fast=v end})
+FT:CreateToggle({Name="Slightly+ faster attack",CurrentValue=false,Callback=function(v)faster=v end})
 FT:CreateSlider({Name="Farm height (higher = safer)",Range={8,40},Increment=1,CurrentValue=15,Callback=function(v)height=v end})
+FT:CreateToggle({Name="Hit all nearby enemies",CurrentValue=false,Callback=function(v)hitAll=v end})
+FT:CreateSlider({Name="Hit range",Range={10,60},Increment=5,CurrentValue=50,Callback=function(v)hitRange=v end})
 FT:CreateSection("Bring Enemies")
 FT:CreateToggle({Name="Bring Enemies",CurrentValue=false,Callback=function(v)bring=v end})
 FT:CreateSlider({Name="Bring range",Range={20,300},Increment=10,CurrentValue=60,Callback=function(v)bringRange=v end})
