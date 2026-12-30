@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="9.6"
+local CAPRI_VERSION="9.7"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -274,7 +274,9 @@ end
 function T:CreateSection(str)newCard(str)end
 function T:CreateParagraph(p)
 local f=row(56)
-label(f,p.Title.."\n"..p.Content,16).Size=UDim2.new(1,-16,1,0)
+local l=label(f,p.Title.."\n"..p.Content,16)
+l.Size=UDim2.new(1,-16,1,0)
+return{Set=function(_,v)l.Text=p.Title.."\n"..v end}
 end
 function T:CreateButton(p)
 local b=row(32,"TextButton")
@@ -15489,73 +15491,375 @@ local T={}
 for _,n in ipairs({"Farm","Events","Raids","Sea","Player","SHOP","Settings"})do
 T[n]=Window:CreateTab(n,ICON)
 end
-for _,n in ipairs({"Farm","Events","Raids","Sea"})do
+for _,n in ipairs({"Events","Raids","Sea"})do
 T[n]:CreateSection(n)
 T[n]:CreateParagraph({Title="Nothing here yet",Content="This tab is ready for your game's "..n.." features."})
 end
-do
+;(function()
 local ST=T.SHOP
+local RS=game:GetService("ReplicatedStorage")
+local TS=game:GetService("TweenService")
+local speed,busy=150,false
+T.Player:CreateSection("Tween")
+T.Player:CreateSlider({Name="Tween speed",Range={1,200},Increment=1,CurrentValue=150,Callback=function(v)speed=math.clamp(v,1,200)end})
 local function invoke(...)
-local rem=game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+local rem=RS:FindFirstChild("Remotes")
 local comm=rem and rem:FindFirstChild("CommF_")
-if not comm then return false,"Gacha remote not found. Is this Blox Fruits?" end
+if not comm then return false,"Gacha remote not found" end
 return pcall(comm.InvokeServer,comm,...)
 end
-local function strings(data,out,depth)
-if type(data)~="table"or depth>4 then return out end
-for k,v in pairs(data)do
-if type(k)=="string"then out[#out+1]=k end
-if type(v)=="string"then out[#out+1]=v else strings(v,out,depth+1)end
-end
-return out
-end
-local function findBanner(data)
-local all=strings(data,{},1)
-for _,word in ipairs({"festive","winter","christmas","xmas"})do
-for _,x in ipairs(all)do
-if x:lower():find(word)then return x end
+local function findZioles()
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+local best,dist
+for _,folder in pairs({workspace:FindFirstChild("NPCs"),RS:FindFirstChild("NPCs")})do
+for _,m in ipairs(folder:GetChildren())do
+local n=m.Name:lower()
+if n:find("zioles")or n:find("fruit gacha")or n:find("dealer cousin")then
+local ok,cf=pcall(function()return m:GetPivot()end)
+if ok then
+local d=root and(cf.Position-root.Position).Magnitude or 0
+if not dist or d<dist then best,dist=m,d end
 end
 end
 end
-local function spin(festive)
-if not festive then return invoke("Cousin","Buy")end
-local ok,data=invoke("Cousin","DLCBoxData")
-if not ok then return false,data end
-local name=findBanner(data)
-if not name then return false,"Festive Gacha banner not found." end
-return invoke("Cousin",name)
 end
-local function auto(label,festive)
+return best
+end
+local function travel(goal,alive)
+local char=player.Character
+local root=char and char:FindFirstChild("HumanoidRootPart")
+if not root then return false end
+local d=(goal.Position-root.Position).Magnitude
+if d<8 then return true end
+local tw=TS:Create(root,TweenInfo.new(d/speed,Enum.EasingStyle.Linear),{CFrame=goal})
+local parts={}
+local noclip=RunService.Stepped:Connect(function()
+for _,p in ipairs(char:GetDescendants())do
+if p:IsA("BasePart")and p.CanCollide then parts[p]=true p.CanCollide=false end
+end
+root.AssemblyLinearVelocity=Vector3.zero
+end)
+tw:Play()
+while tw.PlaybackState~=Enum.PlaybackState.Completed and tw.PlaybackState~=Enum.PlaybackState.Cancelled do
+if not alive()or not root.Parent then tw:Cancel()break end
+task.wait(0.1)
+end
+noclip:Disconnect()
+for p in pairs(parts)do pcall(function()p.CanCollide=true end)end
+return alive()and root.Parent~=nil and(goal.Position-root.Position).Magnitude<12
+end
+local function click(x,y)
+if not VIM then return end
+VIM:SendMouseButtonEvent(x,y,0,true,game,0)
+task.wait(0.1)
+VIM:SendMouseButtonEvent(x,y,0,false,game,0)
+end
+local function shown(o)
+while o and o:IsA("GuiObject")do
+if not o.Visible then return false end
+o=o.Parent
+end
+return o~=nil and(not o:IsA("LayerCollector")or o.Enabled)
+end
+local function press(words)
+local pg=player:FindFirstChildOfClass("PlayerGui")
+if not pg then return false end
+for _,word in ipairs(words)do
+for _,o in ipairs(pg:GetDescendants())do
+if o:IsA("GuiButton")or o:IsA("TextLabel")then
+local text=o:IsA("TextLabel")and o.Text or(o:IsA("TextButton")and o.Text)or""
+local b=o:IsA("GuiButton")and o or o:FindFirstAncestorWhichIsA("GuiButton")
+if b and shown(b)and(o.Name.." "..text):lower():find(word,1,true)then
+if firesignal then
+pcall(firesignal,b.Activated)
+pcall(firesignal,b.MouseButton1Click)
+else
+local c=b.AbsolutePosition+b.AbsoluteSize/2+GuiService:GetGuiInset()
+click(c.X,c.Y)
+end
+return true
+end
+end
+end
+end
+return false
+end
+local function talk(npc)
+local cd=npc:FindFirstChildWhichIsA("ClickDetector",true)
+if cd and fireclickdetector then fireclickdetector(cd)return end
+local v,on=workspace.CurrentCamera:WorldToScreenPoint(npc:GetPivot().Position)
+if on then
+local i=GuiService:GetGuiInset()
+click(v.X+i.X,v.Y+i.Y)
+end
+end
+local function screenText()
+local pg=player:FindFirstChildOfClass("PlayerGui")
+local out={}
+for _,o in ipairs(pg and pg:GetDescendants()or{})do
+if(o:IsA("TextLabel")or o:IsA("TextButton"))and shown(o)then
+local l=o.Text:lower()
+if l:find("cooldown")or l:find("come back")or l:find("wait")then out[#out+1]=l end
+end
+end
+return table.concat(out," ")
+end
+local function parseTime(text)
+text=tostring(text):lower()
+local h,m,s=text:match("(%d+):(%d%d):(%d%d)")
+if h then return h*3600+m*60+s end
+h,m,s=text:match("(%d+)%s*h"),text:match("(%d+)%s*m"),text:match("(%d+)%s*s")
+if h or m then return(tonumber(h)or 0)*3600+(tonumber(m)or 0)*60+(tonumber(s)or 0)end
+end
+local function fruits()
+local n=0
+for _,c in ipairs({player:FindFirstChildOfClass("Backpack"),player.Character})do
+for _,t in ipairs(c:GetChildren())do
+if t:IsA("Tool")and t.Name:find("Fruit")then n+=1 end
+end
+end
+return n
+end
+local FILE="capri_gacha_"..player.UserId..".json"
+local ends={}
+pcall(function()
+if isfile and isfile(FILE)then ends=HttpService:JSONDecode(readfile(FILE))end
+end)
+local function setEnd(key,secs)
+ends[key]=os.time()+secs
+pcall(function()if writefile then writefile(FILE,HttpService:JSONEncode(ends))end end)
+end
+local function describe(key)
+local e=ends[key]
+if not e then return "Unknown until the first roll" end
+local left=e-os.time()
+if left<=0 then return "Ready now" end
+return string.format("Ends %s (%d:%02d:%02d left)",os.date("%I:%M %p",e),left//3600,left%3600//60,left%60)
+end
+local function roll(key,alive)
+local npc=findZioles()
+if not npc then return false,"Zioles not found on this sea" end
+if not travel(npc:GetPivot()*CFrame.new(0,0,-5),alive)then return false,"Could not reach Zioles" end
+local before=fruits()
+talk(npc)
+task.wait(1)
+if key=="festive"then
+press({"festive","winter","christmas"})
+else
+press({"random fruit","blox fruit gacha","normal"})
+end
+task.wait(1)
+local bought=press({"purchasebutton","purchase"})
+task.wait(4)
+if fruits()>before then return true,"Rolled a fruit" end
+if not bought and key=="normal"then
+local ok,res=invoke("Cousin","Buy")
+task.wait(3)
+if fruits()>before or(ok and(res==1 or res==true))then return true,"Rolled a fruit" end
+return false,tostring(res),parseTime(res)
+end
+local text=screenText()
+return false,bought and"Pressed Purchase but no new fruit seen"or"Purchase button not found",parseTime(text)
+end
+local paused={}
+local function pause(key,v)
+paused[key]=v or nil
+env.CapriPauseFarm=next(paused)~=nil
+end
+local function auto(key,label,length)
 local on,id,last=false,0,nil
 ST:CreateToggle({Name=label,CurrentValue=false,Callback=function(v)
 on=v
 id+=1
 local mine=id
+local function alive()return on and mine==id and RUN.on end
+if not v then pause(key,false)end
 last=nil
-while on and mine==id and RUN.on do
-local ok,res=spin(festive)
-local msg=(ok and"Game replied: "or"Failed: ")..tostring(res)
-if msg~=last and on and mine==id then
+while alive()do
+if os.time()>=(ends[key]or 0)then pause(key,true)end
+if not busy and os.time()>=(ends[key]or 0)then
+busy=true
+local ran,ok,msg,wait=pcall(roll,key,alive)
+busy=false
+if not ran then msg,ok=ok,false end
+if ok then
+setEnd(key,length)
+pause(key,false)
+msg=msg..". "..describe(key)
+elseif wait and wait>0 then
+setEnd(key,math.min(wait,length))
+pause(key,false)
+msg="On cooldown. "..describe(key)
+end
+if msg~=last and alive()then
 last=msg
-Rayfield:Notify({Title=label,Content=msg,Duration=6})
+Rayfield:Notify({Title=label,Content=tostring(msg),Duration=7})
 end
-task.wait(60)
+task.wait(ok and 5 or 30)
+else
+task.wait(1)
 end
+end
+if mine==id then pause(key,false)end
 end})
 end
 ST:CreateSection("Fruit Gacha")
-auto("Auto Gacha",false)
-auto("Auto Festive Gacha",true)
-ST:CreateButton({Name="Check Zioles categories",Callback=function()
-local ok,data=invoke("Cousin","DLCBoxData")
-local text=ok and table.concat(strings(data,{},1),", ")or tostring(data)
-if ok and text==""then text="No categories returned: "..tostring(data)end
-pcall(function()if setclipboard then setclipboard(text)end end)
-print("[Capri] gacha data: "..text)
-Rayfield:Notify({Title="Zioles",Content=text:sub(1,140),Duration=10})
-end})
-ST:CreateParagraph({Title="Cooldowns",Content="The game still applies its cooldown and price."})
+auto("normal","Auto Gacha",7200)
+auto("festive","Auto Festive Gacha",3600)
+ST:CreateSection("Cooldowns")
+local a=ST:CreateParagraph({Title="Normal Gacha (2h)",Content=describe("normal")})
+local b=ST:CreateParagraph({Title="Festive Gacha (1h)",Content=describe("festive")})
+task.spawn(function()
+while RUN.on do
+if a then a:Set(describe("normal"))end
+if b then b:Set(describe("festive"))end
+task.wait(1)
 end
+end)
+local SEAS={[2753915549]=1,[85211729168715]=1,[4442272183]=2,[79091703265657]=2,[7449423635]=3,[100117331123089]=3}
+local attr=tostring(workspace:GetAttribute("MAP")):match("Sea%s*(%d)")
+local sea=tonumber(attr)or SEAS[game.PlaceId]
+local LISTS={
+"Bandit,Monkey,Gorilla,Pirate,Brute,Desert Bandit,Desert Officer,Snow Bandit,Snowman,Chief Petty Officer,Sky Bandit,Dark Master,Prisoner,Dangerous Prisoner,Toga Warrior,Gladiator,Military Soldier,Military Spy,Fishman Warrior,Fishman Commando,God's Guard,Shanda,Royal Squad,Royal Soldier,Galley Pirate,Galley Captain",
+"Raider,Mercenary,Swan Pirate,Factory Staff,Marine Lieutenant,Marine Captain,Zombie,Vampire,Snow Trooper,Winter Warrior,Lab Subordinate,Horned Warrior,Magma Ninja,Lava Pirate,Ship Deckhand,Ship Engineer,Ship Steward,Ship Officer,Arctic Warrior,Snow Lurker,Sea Soldier,Water Fighter",
+"Pirate Millionaire,Pistol Billionaire,Dragon Crew Warrior,Dragon Crew Archer,Hydra Enforcer,Venomous Assailant,Marine Commodore,Marine Rear Admiral,Fishman Raider,Fishman Captain,Forest Pirate,Mythological Pirate,Jungle Pirate,Musketeer Pirate,Reborn Skeleton,Living Zombie,Demonic Soul,Posessed Mummy,Peanut Scout,Peanut President,Ice Cream Chef,Ice Cream Commander,Cookie Crafter,Cake Guard,Baking Staff,Head Baker,Cocoa Warrior,Chocolate Bar Battler,Sweet Thief,Candy Rebel,Candy Pirate,Snow Demon,Isle Outlaw,Island Boy,Sun-kissed Warrior,Isle Champion"}
+local names,here,chosen={},{},{}
+for n in(LISTS[sea]or""):gmatch("[^,]+")do names[#names+1]=n here[n]=true end
+local function clean(n)return(n:gsub(" %[.*$",""))end
+local function findEnemy(want)
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not root then return end
+local best,dist
+local origin=workspace:FindFirstChild("_WorldOrigin")
+local places={workspace:FindFirstChild("Enemies"),RS,origin and origin:FindFirstChild("EnemySpawns")}
+for i=1,3 do
+for _,m in ipairs(places[i]and places[i]:GetChildren()or{})do
+if(m:IsA("Model")or m:IsA("BasePart"))and want(clean(m.Name))then
+local h=m:FindFirstChildOfClass("Humanoid")
+if i==3 or(h and h.Health>0)then
+local d=(m:GetPivot().Position-root.Position).Magnitude
+if not dist or d<dist then best,dist=m,d end
+end
+end
+end
+if best then return best end
+end
+end
+local function questActive(enemy)
+local pg=player:FindFirstChildOfClass("PlayerGui")
+local main=pg and pg:FindFirstChild("Main")
+local q=main and main:FindFirstChild("Quest")
+if not(q and q.Visible)then return false end
+for _,o in ipairs(q:GetDescendants())do
+if o:IsA("TextLabel")and o.Text:find(enemy,1,true)then return true end
+end
+return false
+end
+local function bestQuest()
+local data=player:FindFirstChild("Data")
+local level=data and data:FindFirstChild("Level")
+local ok,quests=pcall(function()return require(RS:FindFirstChild("Quests"))end)
+if not level or not ok then return end
+local best
+for qname,list in pairs(quests)do
+for i,q in pairs(list)do
+for enemy,count in pairs(q.Task or{})do
+if here[enemy]and count>1 and q.LevelReq<=level.Value and(not best or q.LevelReq>best.req)then
+best={name=qname,index=i,req=q.LevelReq,enemy=enemy}
+end
+end
+end
+end
+return best
+end
+local function giver(req)
+local ok,guide=pcall(function()return require(RS:FindFirstChild("GuideModule"))end)
+if not ok then return end
+for key,info in pairs(guide.Data.NPCList)do
+for _,lv in pairs(info.Levels or{})do
+if lv==req then
+if typeof(key)=="Instance"then return key:GetPivot()end
+return info.Position and CFrame.new(info.Position)
+end
+end
+end
+end
+local function equip()
+local char=player.Character
+local hum=char and char:FindFirstChildOfClass("Humanoid")
+if not hum then return end
+local held=char:FindFirstChildOfClass("Tool")
+if held and held.ToolTip=="Melee"then return held end
+for _,t in ipairs(player.Backpack:GetChildren())do
+if t:IsA("Tool")and t.ToolTip=="Melee"then hum:EquipTool(t)return t end
+end
+return held
+end
+local mode={}
+local function farming()return RUN.on and(mode.level or mode.picked or mode.near)and not env.CapriPauseFarm end
+local function fight(m)
+local h=m:FindFirstChildOfClass("Humanoid")
+if not travel(m:GetPivot()*CFrame.new(0,8,0),farming)then return end
+local started=os.clock()
+while h and h.Health>0 and m.Parent and farming()and os.clock()-started<60 do
+local char=player.Character
+local root=char and char:FindFirstChild("HumanoidRootPart")
+local me=char and char:FindFirstChildOfClass("Humanoid")
+if not(root and me and me.Health>0)then break end
+root.CFrame=m:GetPivot()*CFrame.new(0,8,0)
+root.AssemblyLinearVelocity=Vector3.zero
+local tool=equip()
+if tool then tool:Activate()end
+task.wait(0.15)
+end
+end
+local function step()
+local want
+if mode.level then
+local q=bestQuest()
+if not q then return"No quest found for your level on this sea"end
+if not questActive(q.enemy)then
+local cf=giver(q.req)
+if cf and not travel(cf,farming)then return end
+invoke("StartQuest",q.name,q.index)
+task.wait(1)
+end
+want=function(n)return n==q.enemy end
+elseif mode.picked then
+if not next(chosen)then return"Turn on at least one enemy"end
+want=function(n)return chosen[n]==true end
+else
+want=function(n)return here[n]==true end
+end
+local m=findEnemy(want)
+if not m then return"Waiting for enemies to spawn"end
+if m:IsA("BasePart")then travel(m.CFrame*CFrame.new(0,25,0),farming)task.wait(1)return end
+fight(m)
+end
+local FT=T.Farm
+FT:CreateSection("Auto Farm")
+FT:CreateParagraph({Title="Current sea",Content=sea and("Sea "..sea)or"Not detected"})
+FT:CreateToggle({Name="Auto Farm Nearest",CurrentValue=false,Callback=function(v)mode.near=v end})
+FT:CreateToggle({Name="Auto Level",CurrentValue=false,Callback=function(v)mode.level=v end})
+FT:CreateToggle({Name="Farm Selected Enemies",CurrentValue=false,Callback=function(v)mode.picked=v end})
+FT:CreateSection("Enemies"..(sea and(" (Sea "..sea..")")or""))
+for _,n in ipairs(names)do
+FT:CreateToggle({Name=n,CurrentValue=false,Callback=function(v)chosen[n]=v or nil end})
+end
+task.spawn(function()
+local last
+while RUN.on do
+if farming()then
+local ok,msg=pcall(step)
+if msg and msg~=last then
+last=msg
+Rayfield:Notify({Title="Auto Farm",Content=tostring(msg),Duration=6})
+end
+end
+task.wait(0.3)
+end
+end)
+end)()
 X.C.buildTab(Window,ICON)
 env.__CapriStop=function()
 RUN.on=false
@@ -15663,9 +15967,21 @@ end})
 PT:CreateSlider({Name="Jump power",Range={50,300},Increment=5,CurrentValue=50,Callback=function(v)jump=v pcall(apply)end})
 bind(RunService.Heartbeat,function()pcall(apply)end)
 local waterOn,infJump,pad=false,false,nil
+local sea,seaSize,seaSolid
 local function dropPad()if pad then pad:Destroy()pad=nil end end
+local function dropSea()
+if sea then pcall(function()sea.Size,sea.CanCollide=seaSize,seaSolid end)sea=nil end
+end
 bind(RunService.Heartbeat,function()
-if not waterOn then return end
+if not waterOn then dropSea()return end
+local map=workspace:FindFirstChild("Map")
+local plane=map and map:FindFirstChild("WaterBase-Plane")
+if plane and plane:IsA("BasePart")then
+dropPad()
+if sea~=plane then dropSea()sea,seaSize,seaSolid=plane,plane.Size,plane.CanCollide end
+plane.Size,plane.CanCollide=Vector3.new(seaSize.X,112,seaSize.Z),true
+return
+end
 local ch=player.Character
 local root=ch and ch:FindFirstChild("HumanoidRootPart")
 if not root then dropPad()return end
@@ -15689,7 +16005,7 @@ if infJump and h and h.Health>0 then h:ChangeState(Enum.HumanoidStateType.Jumpin
 end)
 PT:CreateToggle({Name="Walk on water",CurrentValue=false,Callback=function(v)
 waterOn=v
-if not v then dropPad()end
+if not v then dropPad()dropSea()end
 end})
 PT:CreateToggle({Name="Infinite jump",CurrentValue=false,Callback=function(v)infJump=v end})
 do
@@ -15762,6 +16078,8 @@ local oldStop=env.__CapriStop
 env.__CapriStop=function()
 speedOn,jumpOn,waterOn,infJump=false,false,false,false
 dropPad()
+dropSea()
+env.CapriPauseFarm=false
 restore("WalkSpeed")
 restoreJump()
 oldStop()
@@ -15867,9 +16185,9 @@ if manual then note("Set VERSION_URL and SCRIPT_URL at the top of the script fir
 return
 end
 busy=true
-local ver=(fetch(VERSION_URL.."?t="..os.time())or""):match("^%s*v?([%d%.]+)%s*$")
+local ver=((fetch(VERSION_URL.."?t="..os.time()) or fetch(VERSION_URL))or""):match("^%s*v?([%d%.]+)%s*$")
 if ver and newer(ver,CAPRI_VERSION)then
-local src=fetch(SCRIPT_URL.."?t="..os.time())
+local src=(fetch(SCRIPT_URL.."?t="..os.time()) or fetch(SCRIPT_URL))
 local fn=src and loadstring(src)
 if fn then
 while RUN.on and(C.playing or C.mini or C.searching)do task.wait(2)end
@@ -15889,7 +16207,7 @@ end)
 return
 elseif manual then note("Found v"..ver..", but it could not be downloaded or loaded.")
 end
-elseif manual then note(ver and"You're on the latest version."or"Could not read the version file.")
+elseif manual then note(ver and("GitHub has v"..ver..", you have v"..CAPRI_VERSION..". No newer patch.")or"Could not read the version file.")
 end
 busy=false
 end
