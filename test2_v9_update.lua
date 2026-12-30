@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.16"
+local CAPRI_VERSION="11.19"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -15792,23 +15792,26 @@ end
 if best then return best end
 end
 end
+local whirlpool={
+surface=Vector3.new(3864.69,6.74,-1926.21),
+city=Vector3.new(61163.85,11.68,1819.78),
+allowed=function()return false end}
+function whirlpool.inCity(p)return(p-whirlpool.city).Magnitude<4000 end
 local function travel(goal,alive)
 local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
 if not root then return false end
--- First Sea: Underwater City is only reached through the whirlpool, so go there and teleport
-local function inCity(p)return(p-Vector3.new(61163.85,11.68,1819.78)).Magnitude<4000 end
-local below=inCity(goal.Position)
-if below~=inCity(root.Position)and middleTown()then
-local pool=Vector3.new(3864.69,6.74,-1926.21) -- surface, at the whirlpool
-local city=Vector3.new(61163.85,11.68,1819.78) -- inside Underwater City
-if below and not travel(CFrame.new(pool),alive)then return false end
+-- Underwater City whirlpool, used only when Auto Level allows it (see whirlpool.allowed)
+local below=whirlpool.inCity(goal.Position)
+if below~=whirlpool.inCity(root.Position)and whirlpool.allowed()then
+-- swim to the whirlpool on this side first, then take it
+if not travel(CFrame.new(below and whirlpool.surface or whirlpool.city),alive)then return false end
 if not alive()then return false end
-invoke("requestEntrance",below and city or pool)
+invoke("requestEntrance",below and whirlpool.city or whirlpool.surface)
 local untilTime=os.clock()+5
-repeat task.wait(0.2)until not root.Parent or inCity(root.Position)==below or os.clock()>untilTime
+repeat task.wait(0.2)until not root.Parent or whirlpool.inCity(root.Position)==below or os.clock()>untilTime
 -- if the teleport did not happen, stop here instead of flying the long way
-if not root.Parent or inCity(root.Position)~=below then task.wait(1)return false end
+if not root.Parent or whirlpool.inCity(root.Position)~=below then task.wait(1)return false end
 task.wait(1)
 end
 local d=(goal.Position-root.Position).Magnitude
@@ -16294,6 +16297,27 @@ return not(obs.killed and(stat("Beli")or 0)<KEN_PRICE)
 end
 local event={smash=false,deliver=false,krampus=false}
 local function farming()return RUN.on and(mode.level or mode.picked or mode.near or event.smash or event.deliver or event.krampus or obsActive())and not env.CapriPauseFarm end
+-- floating: keeps you pinned in the air between attacks so gravity cannot drop you
+function event.hold(cf)
+event.holdAt,event.holdTill=cf,os.clock()+0.3
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if root then root.CFrame=cf root.AssemblyLinearVelocity=Vector3.zero end
+end
+function event.release()event.holdTill=0 end
+bind(RunService.Heartbeat,function()
+if os.clock()>=(event.holdTill or 0)or not(event.deliver and farming())then return end
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if root then root.CFrame=event.holdAt root.AssemblyLinearVelocity=Vector3.zero end
+end)
+-- how high you can go above a point without passing through a ceiling
+function event.lift(from,want,ignore)
+local params=RaycastParams.new()
+params.FilterType=Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances={player.Character,ignore}
+params.RespectCanCollide=true
+local hit=workspace:Raycast(from,Vector3.new(0,want+3,0),params)
+return hit and math.max(hit.Position.Y-from.Y-3,2)or want
+end
 local function equip()
 local char=player.Character
 local hum=char and char:FindFirstChildOfClass("Humanoid")
@@ -16418,7 +16442,7 @@ hit:FireServer(list[1][2],list)
 return
 end
 -- gift farming stays silent: never click the screen
-if event.smash or fast or faster then tool:Activate()return end
+if event.smash or event.deliver or fast or faster then tool:Activate()return end
 m1(tool)
 end
 local function tally(seen)
@@ -16519,6 +16543,23 @@ end
 due=pace(due)
 end
 tally(seen)
+end
+-- First Sea, Auto Level only, never during gift delivery: go in at 375 to 449, come out after
+function whirlpool.allowed()
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+local level=stat("Level")or 0
+if not(root and sea==1 and mode.level and not event.deliver)then return false end
+return(level>=375 and level<450)or whirlpool.inCity(root.Position)
+end
+-- true while Auto Level still has to change between the surface and the city
+function whirlpool.move()
+if not whirlpool.allowed()then return false end
+local root=player.Character.HumanoidRootPart
+local level=stat("Level")or 0
+local wantCity=level>=375 and level<450
+if whirlpool.inCity(root.Position)==wantCity then return false end
+travel(CFrame.new(wantCity and whirlpool.city or whirlpool.surface),farming)
+return true
 end
 local function goTo(o)
 if not o then return false end
@@ -16931,10 +16972,11 @@ task.wait(1.5)
 end
 task.wait(5) -- cutscene
 end
--- stays on an enemy until it dies or the candy arrives, with remote hits and real M1
+-- stays on an enemy until it dies or the candy arrives, with silent hits only
 function delivery.clear(mob)
 local h=mob:FindFirstChildOfClass("Humanoid")
 local till=os.clock()+90
+local high,checked,last=math.min(height,10),os.clock(),h and h.Health
 while h and h.Health>0 and mob.Parent and event.deliver and not env.CapriPaid and os.clock()<till do
 local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
@@ -16942,16 +16984,23 @@ local me=char and char:FindFirstChildOfClass("Humanoid")
 local part=mob:FindFirstChild("HumanoidRootPart")or mob:FindFirstChild("Head")
 if not(root and me and me.Health>0 and part)then return false end
 if delivery.cutscene()or delivery.dialogue()then
+event.release()
 delivery.skip()
+checked=os.clock()
 else
-root.CFrame=CFrame.lookAt((part.CFrame*CFrame.new(0,2,4)).Position,part.Position)
-root.AssemblyLinearVelocity=Vector3.zero
+-- come down a bit if the hits are not landing from this height
+if os.clock()-checked>3 then
+if h.Health>=last then high=math.max(high-3,3)end
+checked,last=os.clock(),h.Health
+end
+local at=part.Position
+event.hold(CFrame.lookAt(at+Vector3.new(0,event.lift(at,high,mob),2),at))
 local tool=equip()
 if not tool then return false end
 strike(tool,{{mob,mob:FindFirstChild("Head")or part}})
-realClick(tool)
+tool:Activate()
 end
-task.wait(fast and 0.12 or 0.16)
+task.wait(attackGap())
 end
 return h~=nil and h.Health<=0
 end
@@ -16963,7 +17012,35 @@ function delivery.cutscene()
 local cam=workspace.CurrentCamera
 return cam~=nil and cam.CameraType==Enum.CameraType.Scriptable
 end
+-- a choice you have to press to move on, wherever the game puts it
+function delivery.choice()
+local pg=player:FindFirstChildOfClass("PlayerGui")
+for _,o in ipairs(pg and pg:GetDescendants()or{})do
+if(o:IsA("TextLabel")or o:IsA("TextButton"))and shown(o)and not o:FindFirstAncestor("Rayfield")then
+local t=o.Text:lower():gsub("[^a-z]","")
+for _,w in ipairs({"yourpresent","yourgift","specialdelivery","onepresent","handover","hereyougo"})do
+if t:find(w,1,true)then
+local button=o:IsA("GuiButton")and o or o:FindFirstAncestorWhichIsA("GuiButton")
+if button and shown(button)then return button end
+end
+end
+end
+end
+end
+function delivery.press(button)
+if firesignal then
+pcall(firesignal,button.Activated)
+pcall(firesignal,button.MouseButton1Click)
+task.wait(0.8)
+if not(button.Parent and shown(button))then return end
+end
+local c=button.AbsolutePosition+button.AbsoluteSize/2
+local screen=button:FindFirstAncestorWhichIsA("ScreenGui")
+if not(screen and screen.IgnoreGuiInset)then c+=GuiService:GetGuiInset()end
+click(c.X,c.Y)
+end
 function delivery.dialogue()
+if delivery.choice()then return true end
 local pg=player:FindFirstChildOfClass("PlayerGui")
 local main=pg and pg:FindFirstChild("Main")
 for _,o in ipairs(main and main:GetChildren()or{})do
@@ -16973,6 +17050,8 @@ return false
 end
 -- clicks the next choice or message in the dialogue box, like a player would
 function delivery.advance()
+local choice=delivery.choice()
+if choice then delivery.press(choice)return true end
 local pg=player:FindFirstChildOfClass("PlayerGui")
 local main=pg and pg:FindFirstChild("Main")
 local box
@@ -17024,8 +17103,8 @@ function delivery.waitCutscene()
 task.wait(0.8)
 delivery.skip()
 end
--- walk into the fireplace until the game puts you back outside. Never flies out
--- through the walls: if it does not work, it returns false and is tried again
+-- go to the fireplace, then rise up inside the flue until the game puts you back
+-- outside. If it does not teleport, come back down and try again later
 function delivery.leave(entry)
 delivery.skip()
 local function root()return player.Character and player.Character:FindFirstChild("HumanoidRootPart")end
@@ -17035,42 +17114,100 @@ local r=root()
 return r~=nil and(r.Position-entry).Magnitude<=200
 end
 local at=out:GetPivot().Position
-for _=1,4 do
-local r=root()
-if not(r and event.deliver)then return false end
-if(r.Position-at).Magnitude>60 then return true end
-if delivery.fly(out:GetPivot()*CFrame.new(0,1,4),farming)then
-local hum=player.Character:FindFirstChildOfClass("Humanoid")
-if hum then hum:MoveTo(at)end
-task.wait(1)
-r=root()
-if r and(r.Position-at).Magnitude<=60 then
-r.CFrame=CFrame.new(at+Vector3.new(0,1,0))
-use(out)
-if firetouchinterest then
-for _,p in ipairs(out:GetDescendants())do
-if p:IsA("BasePart")then firetouchinterest(r,p,0)firetouchinterest(r,p,1)end
-end
-end
-if delivery.dialogue()then delivery.advance()end
-end
-end
-task.wait(2)
-end
+local function gone()
 local r=root()
 return r~=nil and(r.Position-at).Magnitude>60
 end
--- chain fight: wait just above the NPC until the cutscene or dialogue starts
+for _=1,3 do
+if not(root()and event.deliver)then return false end
+if gone()then return true end
+if delivery.fly(out:GetPivot()*CFrame.new(0,1,4),farming)then
+-- use the flue's own position if the house has one, else the fireplace's
+local shaft=at
+local flue=delivery.near({"flue","chimney"},60)
+if flue then
+local f=flue:GetPivot().Position
+if Vector2.new(f.X-at.X,f.Z-at.Z).Magnitude<=10 then shaft=Vector3.new(f.X,at.Y,f.Z)end
+end
+local noclip=RunService.Stepped:Connect(function()
+local char=player.Character
+for _,part in ipairs(char and char:GetDescendants()or{})do
+if part:IsA("BasePart")then part.CanCollide=false end
+end
+end)
+delivery.fly(CFrame.new(shaft),farming)
+for y=1,40 do
+local r=root()
+if not(r and event.deliver and farming())or gone()then break end
+r.CFrame=CFrame.new(shaft+Vector3.new(0,y,0))
+r.AssemblyLinearVelocity=Vector3.zero
+if y==2 or y%8==0 then use(out)end
+task.wait(0.12)
+end
+noclip:Disconnect()
+local char=player.Character
+for _,name in ipairs({"HumanoidRootPart","UpperTorso","LowerTorso","Torso","Head"})do
+local part=char and char:FindFirstChild(name)
+if part then part.CanCollide=true end
+end
+task.wait(2)
+if gone()then return true end
+if delivery.dialogue()then delivery.advance()end
+delivery.fly(out:GetPivot()*CFrame.new(0,1,4),farming)
+end
+task.wait(1)
+end
+return gone()
+end
+-- the spot beside the wall that is farthest from the NPC
+function delivery.edge(npc)
+local from=npc:GetPivot().Position+Vector3.new(0,3,0)
+local params=RaycastParams.new()
+params.FilterType=Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances={npc,player.Character}
+params.RespectCanCollide=true
+local way,far=nil,0
+for i=0,15 do
+local a=i*math.pi/8
+local dir=Vector3.new(math.cos(a),0,math.sin(a))
+local hit=workspace:Raycast(from,dir*80,params)
+if hit and hit.Distance>far then way,far=dir,hit.Distance end
+end
+if not way then return end
+local spot=from+way*math.max(far-3,0)
+return spot+Vector3.new(0,event.lift(spot,10,npc),0)
+end
+-- chain fight: wait just above the NPC, and run to the edge of the room once a
+-- chain or attack starts (Stone / mygame only)
 function delivery.chains(npc,done)
 local till=os.clock()+25
+local h=npc:FindFirstChildOfClass("Humanoid")
+local name=(npc.Name.." "..(h and h.DisplayName or"")):lower()
+local stone=name:find("mygame",1,true)or name:find("stone",1,true)
+local me=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+local hp=me and me.Health or 0
+local attacked,edge=false,nil
+local watch=workspace.DescendantAdded:Connect(function(o)
+if stone and o.Name:lower():find("chain",1,true)then
+local at=o:IsA("BasePart")and o.Position or o:IsA("Model")and o:GetPivot().Position
+if not at or(at-npc:GetPivot().Position).Magnitude<=80 then attacked=true end
+end
+end)
 while os.clock()<till and event.deliver and not done()do
 local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-if not(root and npc.Parent)then return end
+if not(root and npc.Parent)then break end
 if delivery.cutscene()or delivery.dialogue()then break end
-root.CFrame=CFrame.new(npc:GetPivot().Position+Vector3.new(0,10,0))
-root.AssemblyLinearVelocity=Vector3.zero
+if stone and((me and me.Health<hp-1)or delivery.hostile(npc))then attacked=true end
+if attacked and not edge then edge=delivery.edge(npc)end
+if edge then
+event.hold(CFrame.lookAt(edge,Vector3.new(npc:GetPivot().Position.X,edge.Y,npc:GetPivot().Position.Z)))
+else
+event.hold(CFrame.new(npc:GetPivot().Position+Vector3.new(0,10,0)))
+end
 task.wait()
 end
+watch:Disconnect()
+event.release()
 -- back down to talk
 if npc.Parent then delivery.fly(npc:GetPivot()*CFrame.new(0,0,-4),farming)end
 delivery.waitCutscene()
@@ -17569,6 +17706,7 @@ local want
 if mode.level then
 local msg=nextSea()
 if msg then return msg end
+if whirlpool.move()then return"Using the Underwater City whirlpool"end
 local q=bestQuest()
 if not q then return"No quest found for your level on this sea"end
 if not questActive(q)then
