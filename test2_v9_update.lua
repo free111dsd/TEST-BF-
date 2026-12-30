@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.14"
+local CAPRI_VERSION="11.15"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16496,7 +16496,7 @@ local started=os.clock()
 local checked,health=started,h.Health
 local seen={}
 local due=os.clock()
-while h.Health>0 and m.Parent and farming()and(isQuest or not(obsActive()or event.smash or event.deliver))and os.clock()-started<60 do
+while not env.CapriPaid and h.Health>0 and m.Parent and farming()and(isQuest or not(obsActive()or event.smash or event.deliver))and os.clock()-started<60 do
 local char=player.Character
 local root=char and char:FindFirstChild("HumanoidRootPart")
 local me=char and char:FindFirstChildOfClass("Humanoid")
@@ -16719,11 +16719,26 @@ local n=p.Name:lower()
 if n:find("north pole",1,true)or n:find("christmas",1,true)then return p:GetPivot().Position end
 end
 end
+function delivery.mark(list,pos,seconds)
+list[#list+1]={pos=pos,till=os.clock()+seconds}
+end
+function delivery.marked(list,pos)
+for _,e in ipairs(list)do
+if os.clock()<e.till and(e.pos-pos).Magnitude<=8 then return true end
+end
+return false
+end
+delivery.used,delivery.empty={},{}
 local function deliverStep()
+if delivery.indoors then
+if delivery.leave(delivery.indoors)then delivery.indoors=nil end
+return"Leaving the house"
+end
 local batch=math.floor(os.time()/1800)
 if batch~=delivery.batch then
 delivery.batch,delivery.taken,delivery.tries=batch,false,0
-table.clear(visited)
+table.clear(delivery.used)
+table.clear(delivery.empty)
 end
 if delivery.done==batch then return"All gifts delivered. Waiting for the next batch"end
 local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -16740,15 +16755,20 @@ if(chimneys[i]:GetPivot().Position-pole).Magnitude>1500 then table.remove(chimne
 end
 end
 if#chimneys==0 then return"No chimneys found. Go to the North Pole with the gift icon on your compass"end
-local active={}
+local active,fresh,done={},{},{}
 for _,c in ipairs(chimneys)do
+local pos=c:GetPivot().Position
+if delivery.marked(delivery.used,pos)or delivery.marked(delivery.empty,pos)then
+done[c]=true
+else
+fresh[#fresh+1]=c
 if marked(c)then active[#active+1]=c end
 end
-local target=nearest(#active>0 and active or chimneys,visited)
+end
+local target=nearest(#active>0 and active or fresh,done)
 if not target then
-table.clear(visited)
 task.wait(5)
-return"Checking the chimneys again"
+return"Every chimney here has been entered. Waiting"
 end
 local top=target:GetPivot().Position
 if not travel(CFrame.new(top+Vector3.new(0,14,0)),farming)then return end
@@ -16768,10 +16788,11 @@ r.AssemblyLinearVelocity=Vector3.new(0,-20,0)
 task.wait(2)
 end
 if delivery.says({"delivered all your"})then delivery.done=batch return"All gifts delivered. Waiting for the next batch"end
-if delivery.says({"nobody's home"})then visited[target]=true return end
-if not inside()then visited[target]=true return"Could not get down that chimney. Trying the next one"end
+if delivery.says({"nobody's home"})then delivery.mark(delivery.empty,top,35)return end
+if not inside()then delivery.mark(delivery.empty,top,60)return"Could not get down that chimney. Trying the next one"end
 local result=delivery.house(top)
-if result then visited[target]=true end
+if result=="paid"then delivery.mark(delivery.used,top,3600)
+elseif result then delivery.mark(delivery.empty,top,60)end
 if result=="gave up"then return"No candy after 6 minutes, so I left that house"end
 end
 local humanoids=setmetatable({},{__mode="k"})
@@ -16848,7 +16869,10 @@ function delivery.cannon(cannon)
 if not travel(cannon:GetPivot()*CFrame.new(0,3,4),farming)then return end
 use(cannon)
 task.wait(1)
-local target=delivery.near({"target","redx","red x","snowglobe","snow globe"},200)
+local target
+for _,w in ipairs({"redx","red x","red_x","target","snowglobe","snow globe"})do
+target=target or delivery.near({w},200)
+end
 for _=1,3 do
 if not event.deliver then return end
 use(cannon)
@@ -16864,12 +16888,29 @@ task.wait(1.5)
 end
 task.wait(5) -- cutscene
 end
+-- stays on an enemy until it dies or the candy arrives, with remote hits and real M1
 function delivery.clear(mob)
-local old=height
-height=math.min(height,8) -- houses have low ceilings
-local msg=fight(mob,true)
-height=old
-return msg
+local h=mob:FindFirstChildOfClass("Humanoid")
+local till=os.clock()+90
+while h and h.Health>0 and mob.Parent and event.deliver and not env.CapriPaid and os.clock()<till do
+local char=player.Character
+local root=char and char:FindFirstChild("HumanoidRootPart")
+local me=char and char:FindFirstChildOfClass("Humanoid")
+local part=mob:FindFirstChild("HumanoidRootPart")or mob:FindFirstChild("Head")
+if not(root and me and me.Health>0 and part)then return false end
+if delivery.cutscene()or delivery.dialogue()then
+delivery.skip()
+else
+root.CFrame=CFrame.lookAt((part.CFrame*CFrame.new(0,2,4)).Position,part.Position)
+root.AssemblyLinearVelocity=Vector3.zero
+local tool=equip()
+if not tool then return false end
+strike(tool,{{mob,mob:FindFirstChild("Head")or part}})
+realClick(tool)
+end
+task.wait(fast and 0.12 or 0.16)
+end
+return h~=nil and h.Health<=0
 end
 function delivery.resident()
 return closest(function(m)return not delivery.hostile(m)end,90)
@@ -16887,10 +16928,50 @@ if o:IsA("GuiObject")and o.Name:lower():find("dialog",1,true)and o.Visible then 
 end
 return false
 end
+function delivery.skip()
+local till=os.clock()+40
+while(delivery.cutscene()or delivery.dialogue())and event.deliver and os.clock()<till do
+if not(delivery.dialogue()and press({"special delivery","hand over","deliver","give"}))then
+local cam=workspace.CurrentCamera
+if cam then click(cam.ViewportSize.X*0.5,cam.ViewportSize.Y*0.8)end
+end
+task.wait(0.35)
+end
+end
 function delivery.waitCutscene()
 task.wait(0.8)
-local till=os.clock()+40
-while delivery.cutscene()and event.deliver and os.clock()<till do task.wait(0.2)end
+delivery.skip()
+end
+-- walk into the fireplace until the game puts you back outside
+function delivery.leave(entry)
+delivery.skip()
+local out=delivery.near({"fireplace"},200)or delivery.near({"chimney"},120)
+local function root()return player.Character and player.Character:FindFirstChild("HumanoidRootPart")end
+if not out then
+return travel(CFrame.new(entry+Vector3.new(0,14,0)),farming)
+end
+local at=out:GetPivot().Position
+for _=1,5 do
+local r=root()
+if not(r and event.deliver)then return false end
+if(r.Position-at).Magnitude>60 then return true end
+travel(CFrame.new(at),farming)
+r=root()
+if r and(r.Position-at).Magnitude<=15 then
+use(out)
+if firetouchinterest then
+for _,p in ipairs(out:GetDescendants())do
+if p:IsA("BasePart")then firetouchinterest(r,p,0)firetouchinterest(r,p,1)end
+end
+end
+local hum=player.Character:FindFirstChildOfClass("Humanoid")
+if hum then hum:MoveTo(at)end
+end
+task.wait(1.5)
+end
+local r=root()
+if r and(r.Position-at).Magnitude>60 then return true end
+return travel(CFrame.new(entry+Vector3.new(0,14,0)),farming)
 end
 -- chain fight: wait just above the NPC until the cutscene or dialogue starts
 function delivery.chains(npc,done)
@@ -16920,6 +17001,188 @@ if tool then realClick(tool)end
 task.wait(0.4)
 end
 end
+-- one routine per gift recipient; anything unrecognised uses the general logic
+delivery.jobs={
+{"fruit",{"fruit dealer"}},
+{"snow",{"little flake","mrs. snow","mr. snow","snowman"}},
+{"tyrant",{"tyrant"}},
+{"boat",{"boat dealer"}},
+{"rich",{"spoiled","rich man","butler"}},
+{"spinner",{"zioles","spinner"}},
+{"zero",{"zer0"},"perfect santa"},
+{"jingle",{"jingle"}},
+{"inspector",{"inspector"},"unauthorized santas"},
+}
+function delivery.named(words,range)
+return closest(function(m,h)
+if delivery.hostile(m)then return false end
+local n=(m.Name.." "..h.DisplayName):lower()
+for _,w in ipairs(words)do
+if n:find(w,1,true)then return true end
+end
+return false
+end,range or 150)
+end
+-- position of a sign or board in the house, found by what is written on it
+function delivery.sign(words)
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not root then return end
+for _,o in ipairs(workspace:GetDescendants())do
+if o:IsA("TextLabel")and o.Text:lower():find(words,1,true)then
+local gui=o:FindFirstAncestorWhichIsA("SurfaceGui")or o:FindFirstAncestorWhichIsA("BillboardGui")
+local part=gui and(gui.Adornee or gui.Parent)
+if part and part:IsA("BasePart")and(part.Position-root.Position).Magnitude<=200 then return part.Position end
+end
+end
+end
+function delivery.identify()
+if delivery.named({"mygame","stone"},90)then return end
+for _,job in ipairs(delivery.jobs)do
+local npc=delivery.named(job[2])
+if npc then return job[1],npc end
+end
+for _,job in ipairs(delivery.jobs)do
+if job[3]and delivery.sign(job[3])then return job[1],nil end
+end
+if closest(function(m)return m.Name:lower():find("bandit",1,true)~=nil end,150)then return"bandits",nil end
+end
+-- what each one says or shows when he got the wrong thing
+delivery.wrong={
+fruit={"coal"},
+snow={"cousin","melt"},
+boat={"cleaning"},
+rich={"sock"},
+zero={"elixir","big head"},
+jingle={"overtime"},
+inspector={"wanted","jail"},
+}
+function delivery.redButton()
+local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if not root then return end
+local best,score
+for _,o in ipairs(search({"button"}))do
+local part=o:IsA("BasePart")and o or o:FindFirstChildWhichIsA("BasePart",true)
+if part then
+local d=(part.Position-root.Position).Magnitude
+local c=part.Color
+if not(c.R>0.5 and c.G<0.35 and c.B<0.35)then d+=1000 end
+if d<=1250 and(not score or d<score)then best,score=o,d end
+end
+end
+return best
+end
+function delivery.hand(npc,ctx)
+if not(npc and npc.Parent)then return false end
+ctx.sent=true
+local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+ctx.hp=ctx.hp or(h and h.Health)
+delivery.interact(npc)
+press({"one present","hand over","bauble","give"})
+delivery.waitCutscene()
+return true
+end
+function delivery.run(ctx,done)
+local job=ctx.job
+if next(ctx.family)==nil then
+closest(function(m)ctx.family[m]=true return false end,150)
+end
+local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+if(job=="boat"or job=="rich"or job=="zero")and ctx.hp and h and h.Health<ctx.hp-20 then ctx.bad=true end
+local foe=closest(delivery.hostile,120)
+-- snowmen and overtime elves: only the ones that turned up after we arrived
+if not foe and ctx.bad and(job=="snow"or job=="jingle")then
+foe=closest(function(m)
+if ctx.family[m]then return false end
+if job=="jingle"then return isElf(m.Name)end
+return m.Name:lower():find("snow",1,true)~=nil
+end,150)
+end
+if foe then delivery.clear(foe)return end
+if delivery.cutscene()or delivery.dialogue()then delivery.skip()return end
+local npc=ctx.npc
+if not(npc and npc.Parent)then
+for _,j in ipairs(delivery.jobs)do
+if j[1]==job then
+npc=delivery.named(j[2])
+if not npc and j[3]then
+local at=delivery.sign(j[3])
+if at and travel(CFrame.new(at+Vector3.new(0,3,0)),farming)then npc=delivery.resident()end
+end
+end
+end
+npc=npc or delivery.resident()
+ctx.npc=npc
+end
+if job=="inspector"and ctx.sent then
+local button=delivery.redButton()
+if button then
+if travel(button:GetPivot()*CFrame.new(0,3,0),farming)then
+use(button)
+delivery.waitCutscene()
+end
+return
+end
+end
+if ctx.bad then
+if job=="boat"or job=="zero"then
+if npc then delivery.clear(npc)end
+return
+elseif job=="rich"then
+local butler=delivery.named({"butler"},150)
+local rich=delivery.named({"spoiled","rich man"},150)
+if butler then delivery.clear(butler)end
+if rich then delivery.clear(rich)end
+return
+elseif job=="snow"or job=="jingle"or job=="fruit"then
+task.wait(0.4) -- waiting for them to appear
+return
+end
+end
+if job=="snow"then
+local nose=delivery.near({"carrot"},120)
+if nose and not ctx.nose then
+if travel(nose:GetPivot()*CFrame.new(0,0,-3),farming)then use(nose)ctx.nose=true task.wait(0.5)end
+return
+end
+npc=delivery.named({"little flake","flake"},120)or npc
+elseif job=="tyrant"and ctx.handed then
+-- wait for the egg to hatch before attacking him
+local egg=delivery.near({"egg"},150)
+if egg then ctx.egg=true end
+if(ctx.egg and not egg)or delivery.says({"hatch"})or os.clock()-ctx.handed>20 then
+if npc then delivery.clear(npc)end
+else task.wait(0.4)end
+return
+elseif job=="boat"then
+local cannon=delivery.near({"cannon"},200)
+if cannon then
+if not ctx.talked then delivery.hand(npc,ctx)ctx.talked=true end
+if not done()then delivery.cannon(cannon)end
+return
+end
+elseif job=="rich"then
+local vase=delivery.near({"vase"},150)
+if vase and travel(vase:GetPivot()*CFrame.new(0,0,3),farming)then
+use(vase)
+if not vase:FindFirstChildWhichIsA("ClickDetector",true)then delivery.vase(vase)end
+task.wait(1) -- let the butler walk over to it
+end
+npc=delivery.named({"spoiled","rich man"})or delivery.near({"throne"},150)or npc
+elseif job=="fruit"and not ctx.handed then
+local crate=delivery.near({"orange"},120)
+if crate then delivery.interact(crate)delivery.skip()end
+elseif job=="bandits"then
+task.wait(1)
+if closest(delivery.hostile,120)then return end
+npc=delivery.resident()
+end
+-- hand over, then give the game time to answer before trying again
+if not ctx.handed or os.clock()-ctx.handed>6 then
+if delivery.hand(npc,ctx)then ctx.handed=os.clock()end
+else
+task.wait(0.3)
+end
+end
 -- stays in the house until the candy arrives
 function delivery.house(entry)
 task.wait(1.5) -- landing
@@ -16928,15 +17191,20 @@ local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 return h and h.Health or 0
 end
 local paid,inHouse=false,true
-local hadText=delivery.says({"obtained candy","received candy","earned candy"})
+local ctx={family={}}
+env.CapriPaid=false
+delivery.indoors=entry
+local hadText=delivery.says({"obtained candy","received candy","earned candy","all done here"})
 local hadCandy=tonumber(stat("Candy"))
 -- watch in the background, so a notice during a fight or cutscene is not missed
 task.spawn(function()
 while inHouse and not paid do
-local text=delivery.says({"obtained candy","received candy","earned candy"})
+local text=delivery.says({"obtained candy","received candy","earned candy","all done here"})
 local now=tonumber(stat("Candy"))
-if(text and not hadText)or(hadCandy and now and now>hadCandy)then paid=true end
+if(text and not hadText)or(hadCandy and now and now>hadCandy)then paid,env.CapriPaid=true,true end
 hadText=text
+local wrong=(ctx.sent or ctx.job=="snow")and delivery.wrong[ctx.job]
+if wrong and delivery.says(wrong)then ctx.bad=true end
 task.wait(0.25)
 end
 end)
@@ -16945,18 +17213,38 @@ local started,full=os.clock(),health()
 local angry,snow,shot,broke,tries,talked=false,false,false,false,0,0
 local npc,name=nil,""
 local result
+local already={}
+closest(function(m)already[m]=true return false end,150)
 while event.deliver and farming()and health()>0 do
 if paid then result="paid"break end
 if delivery.says({"nobody's home","delivered all your"})then result="empty"break end
 if os.clock()-started>360 then result="gave up"break end
+if not ctx.job then ctx.job,ctx.npc=delivery.identify()end
+if ctx.job then
+delivery.run(ctx,done)
+task.wait(0.2)
+continue
+end
 if not npc or not npc.Parent then
-npc=delivery.resident()
+-- Stone (mygame) comes first if he is in this house
+local function named(words)
+return closest(function(m,h)
+local n=(m.Name.." "..h.DisplayName):lower()
+for _,w in ipairs(words)do
+if n:find(w,1,true)then return true end
+end
+return false
+end,90)
+end
+npc=named({"mygame","stone"})
+or named({"jingle","tyrant","zer0","zero","spinner","inspector","snowman","boat","fruit dealer"})
+or delivery.resident()
 if npc then
 local h=npc:FindFirstChildOfClass("Humanoid")
 name=(npc.Name.." "..(h and h.DisplayName or"")):lower()
 end
 end
-local chained=name:find("mygame",1,true)or name:find("redhead",1,true)or name:find("red head",1,true)
+local chained=name:find("mygame",1,true)or name:find("stone",1,true)or name:find("redhead",1,true)or name:find("red head",1,true)
 local vase=not chained and delivery.near({"vase"},120)
 local mansion=name:find("rich",1,true)or name:find("spoiled",1,true)or name:find("child",1,true)
 or name:find("butler",1,true)or delivery.near({"throne"},150)~=nil
@@ -16966,12 +17254,22 @@ local mob=closest(delivery.hostile,90)
 if not mob and snow then
 mob=closest(function(m)return m.Name:lower():find("snow",1,true)~=nil and m~=npc end,90)
 end
+if not mob and talked>0 then
+mob=closest(function(m)return not already[m]and m~=npc end,90)
+end
+if not mob and delivery.says({"defeat"})then mob=closest(function()return true end,60)end
 if not mob and angry then mob=closest(function()return true end,60)end
 if mob then
 if delivery.clear(mob)then angry=false end
 task.wait(0.3)
 elseif delivery.cutscene()then
 task.wait(0.2)
+elseif name:find("tyrant",1,true)and talked>0 then
+-- he has the present; now he has to be beaten
+delivery.clear(npc)
+task.wait(0.3)
+elseif delivery.dialogue()then
+delivery.skip()
 elseif chained and npc then
 delivery.interact(npc)
 delivery.waitCutscene()
@@ -17001,7 +17299,9 @@ local button=delivery.near({"button"},250)
 if button and travel(button:GetPivot()*CFrame.new(0,3,0),farming)then use(button)end
 delivery.interact(delivery.resident())
 delivery.waitCutscene()
-elseif os.clock()-talked>5 then
+elseif os.clock()-talked>3 then
+local crate=name:find("fruit",1,true)and not name:find("spinner",1,true)and delivery.near({"orange"},120)
+if crate then delivery.interact(crate)delivery.skip()end
 delivery.interact(npc or delivery.near({"mygame"},90))
 delivery.waitCutscene()
 talked=os.clock()
@@ -17011,15 +17311,10 @@ end
 end
 if paid then result="paid"end
 inHouse=false
-if not result or not event.deliver or health()<=0 then return end
--- leave through the fireplace
-local out=delivery.near({"fireplace"},150)or delivery.near({"chimney"},120)
-if out then
-if travel(out:GetPivot(),farming)then use(out)end
-task.wait(2)
-else
-travel(CFrame.new(entry+Vector3.new(0,14,0)),farming)
-end
+env.CapriPaid=false
+if health()<=0 then delivery.indoors=nil return end
+if not result or not event.deliver then delivery.indoors=nil return end
+if delivery.leave(entry)then delivery.indoors=nil end
 return result
 end
 function delivery.portal()
