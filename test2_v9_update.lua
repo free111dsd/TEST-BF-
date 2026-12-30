@@ -1,5 +1,5 @@
 if not game:IsLoaded()then game.Loaded:Wait()end
-local CAPRI_VERSION="11.6"
+local CAPRI_VERSION="11.7"
 local VERSION_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/version.txt"
 local SCRIPT_URL="https://raw.githubusercontent.com/free111dsd/TEST-BF-/refs/heads/main/test2_v9_update.lua"
 local Players=game:GetService("Players")
@@ -16241,23 +16241,45 @@ due=math.max(due+gap,os.clock())
 task.wait(due-os.clock())
 return due
 end
--- real M1 for gift boxes, sent as a tap on its own finger so the cursor never moves
+-- real M1 for gift boxes. With a mouse it clicks where the pointer already is, so the
+-- cursor never moves and the game never switches between cursor and touch controls
 local TAP_ID=7
-local tapping=false
+local tapping,landed=false,0 -- landed: how many real attacks were sent
+local function overButton(x,y)
+local inset=game:GetService("GuiService"):GetGuiInset()
+for _,root in ipairs({player:FindFirstChildOfClass("PlayerGui"),espContainer.Parent})do
+local ok,list=pcall(function()return root:GetGuiObjectsAtPosition(x-inset.X,y-inset.Y)end)
+for _,o in ipairs(ok and list or{})do
+if o:IsA("GuiButton")and o.Visible then return true end
+end
+end
+return false
+end
 local function realClick(tool)
 if tapping then return end
 tapping=true
 task.spawn(function()
 pcall(function()
-tool:Activate()
+local input=game:GetService("UserInputService")
 local cam=workspace.CurrentCamera
-if not(VIM and cam)then return end
+if not(VIM and cam)then tool:Activate()return end
+if input.MouseEnabled then
+local at=input:GetMouseLocation()
+-- leave it alone while you are holding the button or pointing at a button or NPC
+if input:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+or overButton(at.X,at.Y)or onNpc(cam,at.X,at.Y)then return end
+click(at.X,at.Y)
+landed+=1
+return
+end
+-- touch only devices: tap a clear spot with a separate finger
 for _,p in ipairs(CLICK_SPOTS)do
 local x,y=cam.ViewportSize.X*p[1],cam.ViewportSize.Y*p[2]
 if not onNpc(cam,x,y)and not besideNpc(cam,x,y)then
 VIM:SendTouchEvent(TAP_ID,0,x,y)
 task.wait(0.05)
 VIM:SendTouchEvent(TAP_ID,2,x,y)
+landed+=1
 return
 end
 end
@@ -16620,7 +16642,7 @@ local spot=center+Vector3.new(0,0,math.max(size.X,size.Z)/2+2)
 if not travel(CFrame.new(spot),farming)then return end
 local part=gift:IsA("BasePart")and gift or gift:FindFirstChildWhichIsA("BasePart",true)
 local started=os.clock()
-local due=started
+local due,before=started,landed
 while part and gift.Parent and event.smash and farming()and not giftMob()and visible(gift)and os.clock()-started<6 do
 local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 local tool=equip()
@@ -16637,7 +16659,7 @@ local waited=os.clock()
 while event.smash and farming()and not giftMob()and os.clock()-waited<1.5 do task.wait(0.1)end
 skip[gift]=os.clock()
 if event.smash and not giftMob()and gift.Parent and visible(gift)then
-if farming()then
+if farming()and landed-before>=5 then
 dead[#dead+1]=center
 return"Ignoring a decoration that does not break: "..gift:GetFullName()
 end
