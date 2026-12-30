@@ -308,6 +308,8 @@ memory[key]=value
 if not pending then pending=true task.delay(0.5,store)end
 end
 local function track(key,fn)restorers[#restorers+1]={key=key,fn=fn}end
+-- write now instead of waiting, so a reload cannot miss the last change
+function W:Save()store()end
 -- call once every control exists, because some toggles switch others
 function W:Remember()
 for _,r in ipairs(restorers)do
@@ -17008,6 +17010,7 @@ if not RUN.on then return end
 C.say("Choom! I sniffed out a fresh patch, v"..ver..". Hold tight, I'm slipping into it!","excited",4)
 task.wait(1.5)
 if not RUN.on then return end
+Window:Save()
 local gui=scene(ver)
 env.__CapriUpdateGui=gui
 env.__CapriUpdatedTo=ver
